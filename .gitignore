@@ -1,0 +1,42 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+pnpm-lock.yaml.*
+analysoft-report.json
+*-analysoft-recovered/
+
+# Environment & secrets (keep *.example templates)
+.env
+.env.*
+!.env.example
+apps/api/.env
+apps/web/.env.local
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
+
+# Local AI / ECC tooling & internal docs (never commit)
+ECC/
+**/ECC/
+.agents/
+**/.agents/
+.claude/
+.codex/
+.cursor/
+CLAUDE.md
+AGENTS.md
+docs/*.docx
+.DS_Store
+Thumbs.db

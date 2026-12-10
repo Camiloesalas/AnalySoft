@@ -1,0 +1,42 @@
+{
+  "name": "@analysoft/parser-js-ts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "tree-sitter based parser for JS/TS/TSX files",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "lint": "tsc --noEmit",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@analysoft/types": "workspace:*",
+    "@analysoft/parser-php": "workspace:*",
+    "@analysoft/parser-java-kt": "workspace:*",
+    "@analysoft/parser-python": "workspace:*",
+    "@analysoft/parser-go": "workspace:*",
+    "@analysoft/parser-csharp": "workspace:*",
+    "@analysoft/parser-ruby": "workspace:*",
+    "@analysoft/parser-swift": "workspace:*",
+    "@analysoft/parser-rust": "workspace:*",
+    "tree-sitter": "^0.21.1",
+    "tree-sitter-typescript": "^0.21.2",
+    "tree-sitter-javascript": "^0.21.4",
+    "typescript": "^5.6.3",
+    "glob": "^11.0.0",
+    "micromatch": "^4.0.8"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1",
+    "@types/node": "^22.9.0",
+    "@types/micromatch": "^4.0.9"
+  }
+}

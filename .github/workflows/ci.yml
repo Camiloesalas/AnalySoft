@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @analysoft/api exec prisma generate
+
+      - name: Build packages and API
+        run: |
+          pnpm --filter @analysoft/types build
+          pnpm --filter @analysoft/core build
+          pnpm --filter @analysoft/binary-inspector build
+          pnpm --filter @analysoft/parser-js-ts build
+          pnpm --filter @analysoft/api build
+
+      - name: Test @analysoft/core (with coverage)
+        run: pnpm --filter @analysoft/core test:cov
+
+      - name: Test @analysoft/binary-inspector (with coverage)
+        run: pnpm --filter @analysoft/binary-inspector test:cov
+
+      - name: Typecheck and test @analysoft/web
+        run: |
+          pnpm --filter @analysoft/web exec tsc --noEmit
+          pnpm --filter @analysoft/web test
+
+      - name: Test @analysoft/api
+        run: pnpm --filter @analysoft/api test
+

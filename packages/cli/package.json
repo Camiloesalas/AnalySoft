@@ -1,0 +1,47 @@
+{
+  "name": "@analysoft/cli",
+  "version": "0.1.0",
+  "description": "CLI for AnalySoft — Software Architecture Analyzer",
+  "bin": {
+    "analysoft": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@analysoft/core": "workspace:*",
+    "@analysoft/parser-js-ts": "workspace:*",
+    "@analysoft/parser-php": "workspace:*",
+    "@analysoft/parser-java-kt": "workspace:*",
+    "@analysoft/parser-python": "workspace:*",
+    "@analysoft/parser-go": "workspace:*",
+    "@analysoft/parser-csharp": "workspace:*",
+    "@analysoft/parser-ruby": "workspace:*",
+    "@analysoft/parser-swift": "workspace:*",
+    "@analysoft/parser-rust": "workspace:*",
+    "@analysoft/detector-django": "workspace:*",
+    "@analysoft/detector-go": "workspace:*",
+    "@analysoft/detector-csharp": "workspace:*",
+    "@analysoft/detector-rails": "workspace:*",
+    "@analysoft/detector-swift": "workspace:*",
+    "@analysoft/detector-rust": "workspace:*",
+    "@analysoft/detector-laravel": "workspace:*",
+    "@analysoft/detector-nextjs": "workspace:*",
+    "@analysoft/detector-nestjs": "workspace:*",
+    "@analysoft/detector-rn": "workspace:*",
+    "@analysoft/detector-spring": "workspace:*",
+    "@analysoft/types": "workspace:*",
+    "commander": "^13.1.0",
+    "chalk": "^4.1.2",
+    "graphology": "^0.25.4",
+    "graphology-components": "^1.5.4",
+    "micromatch": "^4.0.8",
+    "ora": "^5.4.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "@types/node": "^22.9.0",
+    "@types/micromatch": "^4.0.9"
+  }
+}

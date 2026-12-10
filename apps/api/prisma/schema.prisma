@@ -1,0 +1,65 @@
+// ============================================================
+// AnalySoft — Database Schema (MariaDB / MySQL compatible)
+// Prisma ORM v6 Schema
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── 1. User Accounts (Google / GitHub OAuth & Email) ─────────
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String?
+  avatarUrl     String?
+  provider      String    // 'google' | 'github' | 'email'
+  tier          String    @default("FREE") // 'FREE' | 'PRO'
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  projects      Project[]
+
+  @@map("users")
+}
+
+// ─── 2. User Projects ─────────────────────────────────────────
+model Project {
+  id            String     @id @default(uuid())
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  repoUrl       String?
+  isMassive     Boolean    @default(false) // true if > 25,000 files
+  fileCount     Int        @default(0)
+  primaryLang   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  analyses      Analysis[]
+
+  @@map("projects")
+}
+
+// ─── 3. Analysis History & Graph Metadata ─────────────────────
+model Analysis {
+  id                     String   @id @default(uuid())
+  projectId              String
+  project                Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  schemaVersion          String   @default("1.0.0")
+  status                 String   @default("COMPLETED") // 'PROCESSING' | 'COMPLETED' | 'FAILED'
+  detectedFrameworks     Json     // JSON Array: ['nestjs', 'nextjs']
+  detectedArchitecture   String?  // 'Hexagonal Architecture', 'Layered', etc.
+  architectureConfidence Float
+  overallHealthScore     Float
+  totalLoc               Int
+  totalNodes             Int
+  totalEdges             Int
+  graphData              Json     // Topological Graph (Zero raw source code lines)
+  createdAt              DateTime @default(now())
+
+  @@map("analyses")
+}

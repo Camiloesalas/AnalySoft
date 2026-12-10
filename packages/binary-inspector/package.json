@@ -1,0 +1,33 @@
+{
+  "name": "@analysoft/binary-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Static PE inspector, clonability risk scorer, and executable adapters (.NET, Electron)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@analysoft/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.6.3",
+    "vitest": "^5.1.2"
+  }
+}
+

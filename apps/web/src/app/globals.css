@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+:root {
+  --font-inter: 'Inter', sans-serif;
+
+  /* Brand palette */
+  --color-brand-primary: #6366f1;       /* Indigo */
+  --color-brand-secondary: #8b5cf6;     /* Violet */
+  --color-brand-accent: #06b6d4;        /* Cyan */
+
+  /* Health tiers */
+  --color-health-green: #10b981;
+  --color-health-yellow: #f59e0b;
+  --color-health-red: #ef4444;
+
+  /* Surfaces */
+  --color-surface-0: #030712;
+  --color-surface-1: #0f172a;
+  --color-surface-2: #1e293b;
+  --color-surface-3: #334155;
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-surface-1);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-3);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-brand-primary);
+}
+
+/* Glassmorphism utility */
+.glass {
+  background: rgba(15, 23, 42, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(99, 102, 241, 0.15);
+}
+
+/* Health score badge colors */
+.health-green { color: var(--color-health-green); }
+.health-yellow { color: var(--color-health-yellow); }
+.health-red { color: var(--color-health-red); }
+
+.health-badge-green {
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--color-health-green);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.health-badge-yellow {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--color-health-yellow);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+.health-badge-red {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--color-health-red);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-brand-primary), var(--color-brand-accent));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Animated gradient border */
+.gradient-border {
+  position: relative;
+}
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(135deg, var(--color-brand-primary), var(--color-brand-accent));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Pulse animation for loading states */
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+}
+.pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* Node color by health */
+.node-green { fill: var(--color-health-green); }
+.node-yellow { fill: var(--color-health-yellow); }
+.node-red { fill: var(--color-health-red); }
+
+/* Hero SVG node pulse animation */
+@keyframes hero-node-pulse {
+  0%, 100% {
+    stroke-opacity: 0.6;
+    filter: drop-shadow(0 0 0px transparent);
+  }
+  50% {
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+}
+.hero-node-pulse {
+  animation: hero-node-pulse 3s ease-in-out infinite;
+}
