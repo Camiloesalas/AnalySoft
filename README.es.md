@@ -121,11 +121,11 @@ Cada archivo parte en **`100`** y descuenta puntos únicamente por riesgos arqui
 
 | Factor | Regla | Penalización |
 |---|---|---|
-| **Complejidad Ciclomática** | `CC efectiva × 1.5` *(UI y parsers tienen factor `0.6×`)* | Hasta `-40 pts` |
+| **Max CC por Función** | Sano `<= 15` (`0 pts`), Riesgo `16–25`, Crítico `> 25` *(UI y parsers `<= 20`; lenguajes sin AST usan densidad proporcional)* | Hasta `-40 pts` |
 | **Dependencia Circular** | El archivo participa en un ciclo (`cycleLength >= 2`) | `-15` a `-35 pts` |
-| **Alto Acoplamiento Entrante** | `fanIn > 10` módulos dependientes (`(fanIn - 10) × 2`) | Hasta `-20 pts` |
-| **God Object** | `LOC > 300` **y** `fanIn > 10` | `-15 pts` |
-| **Inestabilidad en Dominio** | `layer === 'domain'` **y** `fanIn > 15` | `-20 pts` |
+| **Alto Acoplamiento en Producción** | `productionDependents > 10` importadores únicos de producción (`testDependents` aparte) | Hasta `-20 pts` |
+| **God Object** | `LOC` de producción `> 300` **y** `productionDependents > 10` *(excluye `#[cfg(test)]` inline en Rust)* | `-15 pts` |
+| **Inestabilidad en Dominio** | `layer === 'domain'` **y** `productionDependents > 15` | `-20 pts` |
 
 - 🟢 **80 – 100 (`Sano`):** Mantenible, cohesivo y con radio de impacto controlado.
 - 🟡 **50 – 79 (`Riesgoso`):** Cerca del umbral de refactorización; vigila complejidad o acoplamiento.

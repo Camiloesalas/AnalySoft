@@ -1,5 +1,6 @@
 'use client';
 
+import React from 'react';
 import type { GraphNode, ProjectGraph } from '@analysoft/types';
 import { NodeAdvisorSection } from '@/components/advisor/NodeAdvisorSection';
 import { getRoleMeta } from '@/lib/icons';
@@ -31,11 +32,11 @@ function ScoreBar({ score }: { score: number }) {
 function MetricRow({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <div className="flex items-center justify-between py-2 border-b border-gray-800/50">
-      <div>
+      <div className="pr-2">
         <span className="text-xs text-gray-300">{label}</span>
         {sub && <p className="text-[9px] text-gray-500">{sub}</p>}
       </div>
-      <span className="text-sm font-mono font-semibold text-gray-100">{value}</span>
+      <span className="text-sm font-mono font-semibold text-gray-100 shrink-0">{value}</span>
     </div>
   );
 }
@@ -43,6 +44,19 @@ function MetricRow({ label, value, sub }: { label: string; value: string | numbe
 export function NodeDetailPanel({ node, graph, onSelectNode, onClose }: NodeDetailPanelProps) {
   const meta = getRoleMeta(node.frameworkRole);
   const inCycle = node.metrics.cycleLength > 1;
+  const prodDeps = node.metrics.productionDependents ?? node.metrics.fanIn;
+  const testDeps = node.metrics.testDependents ?? 0;
+  const isFallbackDensity = node.metrics.ccMeasurementMode === 'fallback-density';
+  const maxFnCC = node.metrics.maxFunctionCC ?? node.metrics.cyclomaticComplexity;
+  const totalFileCC = node.metrics.totalFileCC ?? node.metrics.cyclomaticComplexity;
+  const fnCount = node.metrics.functionCount;
+  const highFnCount = node.metrics.highComplexityFunctionsCount ?? 0;
+
+  const ccSubLabel = isFallbackDensity
+    ? `Modo densidad proporcional (${totalFileCC} CC total en ${node.loc} LOC)`
+    : fnCount !== undefined && fnCount > 0
+      ? `Prom. ${node.metrics.avgFunctionCC ?? maxFnCC} · ${fnCount} fn · ${highFnCount} con CC > 15 · Total archivo: ${totalFileCC}`
+      : `Sano <= 15 · Riesgo 16–25 · Crítico > 25`;
 
   return (
     <div className="p-4 space-y-5">
@@ -67,11 +81,9 @@ export function NodeDetailPanel({ node, graph, onSelectNode, onClose }: NodeDeta
         <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950/60 text-indigo-300 border border-indigo-800/40">
           {meta.category}
         </span>
-        {node.layer && (
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-800 text-gray-300 border border-gray-700">
-            Capa: {node.layer}
-          </span>
-        )}
+        <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-800 text-gray-300 border border-gray-700">
+          Capa: {node.layer ?? 'Transversal'}
+        </span>
         {inCycle && (
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/30">
             ⚠️ Dependencia Circular ({node.metrics.cycleLength} archivos)
@@ -85,15 +97,39 @@ export function NodeDetailPanel({ node, graph, onSelectNode, onClose }: NodeDeta
 
       <div>
         <h3 className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Métricas de Código</h3>
-        <MetricRow label="Líneas de Código (LOC)" value={node.loc} />
-        <MetricRow label="Fan-in (Módulos dependientes)" value={node.metrics.fanIn}
-          sub="Cuántos módulos importan este componente" />
-        <MetricRow label="Fan-out (Dependencias salientes)" value={node.metrics.fanOut}
-          sub="Cuántos módulos importa este componente" />
-        <MetricRow label="Complejidad Ciclomática" value={node.metrics.cyclomaticComplexity}
-          sub="Puntos de decisión lógica en el archivo" />
-        <MetricRow label="Longitud de Ciclo" value={node.metrics.cycleLength === 1 ? 'Ninguno' : `${node.metrics.cycleLength} archivos`}
-          sub="Tamaño del grupo de dependencia circular" />
+        <MetricRow
+          label="Líneas de Código (LOC)"
+          value={node.loc}
+          sub={
+            node.testLoc && node.testLoc > 0
+              ? `Producción (${node.testLoc} líneas de tests inline excluidas)`
+              : undefined
+          }
+        />
+        <MetricRow
+          label="Dependientes (Producción)"
+          value={prodDeps}
+          sub={
+            testDeps > 0
+              ? `+ ${testDeps} archivo(s) de test (excluidos de God Object)`
+              : 'Módulos de producción únicos que importan este archivo'
+          }
+        />
+        <MetricRow
+          label="Fan-out (Dependencias salientes)"
+          value={node.metrics.fanOut}
+          sub="Cuántos módulos importa este componente"
+        />
+        <MetricRow
+          label={isFallbackDensity ? 'Complejidad (Densidad)' : 'Max CC por función'}
+          value={isFallbackDensity ? totalFileCC : maxFnCC}
+          sub={ccSubLabel}
+        />
+        <MetricRow
+          label="Longitud de Ciclo"
+          value={node.metrics.cycleLength === 1 ? 'Ninguno' : `${node.metrics.cycleLength} archivos`}
+          sub="Tamaño del grupo de dependencia circular"
+        />
       </div>
 
       {node.exports.length > 0 && (

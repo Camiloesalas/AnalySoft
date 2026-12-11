@@ -1,24 +1,63 @@
 /**
  * health-scorer.ts
  * Pure functions for calculating individual and aggregate health scores.
- * Extracted from core/src/index.ts to reduce cyclomatic complexity.
  */
 
 import type { GraphNode, ScoringWeights } from '@analysoft/types';
 import { DEFAULT_WEIGHTS } from './weights';
 
-function isDiscountedNode(node: GraphNode): boolean {
+export const HEALTHY_MAX_FUNCTION_CC = 15;
+export const DISCOUNTED_HEALTHY_MAX_FUNCTION_CC = 20;
+export const HEALTHY_FALLBACK_DENSITY = 0.16;
+export const DISCOUNTED_FALLBACK_DENSITY = 0.22;
+
+export function isDiscountedComplexityNode(node: GraphNode): boolean {
   const role = node.frameworkRole ?? '';
-  const uiOrParser = ['component', 'page', 'layout', 'boundary', 'parser', 'detector'].includes(role);
+  const uiOrParser = ['component', 'page', 'layout', 'boundary', 'parser', 'detector', 'tui'].includes(role);
   const uiLang = ['tsx', 'jsx'].includes(node.language);
   const parserPath = /(?:parser|detector)/.test(node.id);
   return uiOrParser || uiLang || parserPath;
 }
 
-function computeComplexityPenalty(node: GraphNode, weights: ScoringWeights): number {
-  const cc = node.metrics.cyclomaticComplexity;
-  const effectiveCC = isDiscountedNode(node) ? cc * 0.6 : cc;
-  return Math.min(weights.complexityCap, effectiveCC * weights.complexityMultiplier);
+export function getProductionDependents(node: GraphNode): number {
+  return node.metrics.productionDependents ?? node.metrics.fanIn;
+}
+
+export function isGodObjectNode(node: GraphNode): boolean {
+  return node.loc > 300 && getProductionDependents(node) > 10;
+}
+
+export function getComplexityDensity(node: GraphNode): number {
+  const effectiveLoc = Math.max(20, node.loc);
+  const totalCC = node.metrics.totalFileCC ?? node.metrics.cyclomaticComplexity;
+  const branches = Math.max(0, totalCC - 1);
+  return Math.round((branches / effectiveLoc) * 1000) / 1000;
+}
+
+export function computeComplexityPenalty(node: GraphNode, weights: ScoringWeights): number {
+  if (weights.complexityMultiplier <= 0 || weights.complexityCap <= 0) return 0;
+
+  const scale = weights.complexityMultiplier / 1.5;
+  const discounted = isDiscountedComplexityNode(node);
+
+  if (node.metrics.ccMeasurementMode === 'fallback-density') {
+    const density = getComplexityDensity(node);
+    const healthyDensity = discounted ? DISCOUNTED_FALLBACK_DENSITY : HEALTHY_FALLBACK_DENSITY;
+    if (density <= healthyDensity) return 0;
+    const excessDensity = density - healthyDensity;
+    const rawPenalty = (12 + excessDensity * 140) * scale;
+    return Math.round(Math.min(weights.complexityCap, rawPenalty) * 10) / 10;
+  }
+
+  const maxCC = node.metrics.maxFunctionCC ?? node.metrics.cyclomaticComplexity;
+  const healthyLimit = discounted ? DISCOUNTED_HEALTHY_MAX_FUNCTION_CC : HEALTHY_MAX_FUNCTION_CC;
+  if (maxCC <= healthyLimit) return 0;
+
+  const excess = maxCC - healthyLimit;
+  const highCount = node.metrics.highComplexityFunctionsCount ?? 1;
+  const extraComplexFns = Math.max(0, highCount - 1);
+  const rawPenalty = (20 + excess * 1.6 + extraComplexFns * 3) * scale;
+  return Math.round(Math.min(weights.complexityCap, rawPenalty) * 10) / 10;
 }
 
 function computeCyclePenalty(cycleLength: number, weights: ScoringWeights): number {
@@ -29,31 +68,34 @@ function computeCyclePenalty(cycleLength: number, weights: ScoringWeights): numb
   );
 }
 
-function computeFanInPenalty(fanIn: number, weights: ScoringWeights): number {
-  return Math.min(weights.fanInCap, Math.max(0, fanIn - 10) * weights.fanInMultiplier);
+function computeFanInPenalty(prodDependents: number, weights: ScoringWeights): number {
+  return Math.min(weights.fanInCap, Math.max(0, prodDependents - 10) * weights.fanInMultiplier);
 }
 
 function computeGodObjectPenalty(node: GraphNode, weights: ScoringWeights): number {
-  return node.loc > 300 && node.metrics.fanIn > 10 ? weights.godObjectPenalty : 0;
+  return isGodObjectNode(node) ? weights.godObjectPenalty : 0;
 }
 
 function computeDomainInstabilityPenalty(node: GraphNode, weights: ScoringWeights): number {
-  return node.layer === 'domain' && node.metrics.fanIn > 15 ? weights.domainInstabilityPenalty : 0;
+  return node.layer === 'domain' && getProductionDependents(node) > 15
+    ? weights.domainInstabilityPenalty
+    : 0;
 }
 
 export function calculateHealthScore(
   node: GraphNode,
   weights: ScoringWeights = DEFAULT_WEIGHTS,
 ): number {
+  const prodDeps = getProductionDependents(node);
   const raw =
     100 -
     computeComplexityPenalty(node, weights) -
     computeCyclePenalty(node.metrics.cycleLength, weights) -
-    computeFanInPenalty(node.metrics.fanIn, weights) -
+    computeFanInPenalty(prodDeps, weights) -
     computeGodObjectPenalty(node, weights) -
     computeDomainInstabilityPenalty(node, weights);
 
-  return Math.max(0, Math.min(100, raw));
+  return Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
 }
 
 export type HealthTier = 'green' | 'yellow' | 'red';

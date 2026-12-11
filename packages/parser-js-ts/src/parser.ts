@@ -3,7 +3,7 @@ import JavaScript from 'tree-sitter-javascript';
 import TypeScript from 'tree-sitter-typescript';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { SupportedLanguage } from '@analysoft/types';
+import type { CcMeasurementMode, SupportedLanguage } from '@analysoft/types';
 import { extractExportName, extractImportSpecifier, type RawImport } from './ast-extractors';
 
 export type { RawImport };
@@ -17,14 +17,73 @@ tsParser.setLanguage(TypeScript.typescript);
 const tsxParser = new Parser();
 tsxParser.setLanguage(TypeScript.tsx);
 
+export interface FunctionComplexitySummary {
+  maxFunctionCC: number;
+  avgFunctionCC: number;
+  highComplexityFunctionsCount: number;
+  functionCount: number;
+  totalFileCC: number;
+  ccMeasurementMode: CcMeasurementMode;
+}
+
 export interface ParsedFile {
   id: string;
   absolutePath: string;
   language: SupportedLanguage;
   loc: number;
+  testLoc?: number;
   exports: string[];
   rawImports: RawImport[];
   cyclomaticComplexity: number;
+  maxFunctionCC?: number;
+  avgFunctionCC?: number;
+  highComplexityFunctionsCount?: number;
+  functionCount?: number;
+  totalFileCC?: number;
+  ccMeasurementMode?: CcMeasurementMode;
+}
+
+export const HIGH_COMPLEXITY_FN_THRESHOLD = 15;
+
+export function summarizeFunctionComplexities(
+  functionCCs: readonly number[],
+  topLevelCC: number,
+  totalBranches: number,
+  mode: CcMeasurementMode = 'ast-function',
+): FunctionComplexitySummary {
+  const totalFileCC = 1 + totalBranches;
+  const functionCount = functionCCs.length;
+
+  if (functionCount === 0) {
+    const maxCC = Math.max(1, topLevelCC);
+    return {
+      maxFunctionCC: maxCC,
+      avgFunctionCC: maxCC,
+      highComplexityFunctionsCount: maxCC > HIGH_COMPLEXITY_FN_THRESHOLD ? 1 : 0,
+      functionCount: 0,
+      totalFileCC,
+      ccMeasurementMode: mode,
+    };
+  }
+
+  let maxFn = topLevelCC > 1 ? topLevelCC : 1;
+  let sum = 0;
+  let highCount = topLevelCC > HIGH_COMPLEXITY_FN_THRESHOLD ? 1 : 0;
+
+  for (const cc of functionCCs) {
+    if (cc > maxFn) maxFn = cc;
+    sum += cc;
+    if (cc > HIGH_COMPLEXITY_FN_THRESHOLD) highCount++;
+  }
+
+  return {
+    maxFunctionCC: maxFn,
+    avgFunctionCC: Math.round((sum / functionCount) * 10) / 10,
+    highComplexityFunctionsCount: highCount,
+    functionCount,
+    totalFileCC,
+    ccMeasurementMode: mode,
+  };
 }
 
 const LANG_BY_EXT: Record<string, SupportedLanguage> = {
@@ -45,14 +104,26 @@ function selectParser(language: SupportedLanguage): Parser {
   return language === 'ts' ? tsParser : jsParser;
 }
 
+const JS_FUNCTION_NODES = new Set([
+  'function_declaration',
+  'function_expression',
+  'arrow_function',
+  'method_definition',
+  'generator_function_declaration',
+  'generator_function',
+]);
+
 const JS_BRANCH_NODES = new Set([
   'if_statement',
   'for_statement',
+  'for_in_statement',
   'while_statement',
+  'do_statement',
   'catch_clause',
   'ternary_expression',
   '&&',
   '||',
+  '??',
   'switch_case',
 ]);
 
@@ -72,11 +143,25 @@ export function parseSourceFile(absolutePath: string, projectRoot: string): Pars
 
   const exports: string[] = [];
   const rawImports: RawImport[] = [];
-  let cyclomaticComplexity = 1;
+  const fnStack: number[] = [];
+  const functionCCs: number[] = [];
+  let topLevelCC = 1;
+  let totalBranches = 0;
 
   const traverse = (c: Parser.TreeCursor) => {
     const node = c.currentNode;
-    if (JS_BRANCH_NODES.has(node.type)) cyclomaticComplexity++;
+    const isFn = JS_FUNCTION_NODES.has(node.type);
+    if (isFn) fnStack.push(1);
+
+    if (JS_BRANCH_NODES.has(node.type)) {
+      totalBranches++;
+      if (fnStack.length > 0) {
+        fnStack[fnStack.length - 1]++;
+      } else {
+        topLevelCC++;
+      }
+    }
+
     if (node.type === 'export_statement') extractExportName(node, exports);
     extractImportSpecifier(node, rawImports);
 
@@ -85,9 +170,15 @@ export function parseSourceFile(absolutePath: string, projectRoot: string): Pars
       while (c.gotoNextSibling()) traverse(c);
       c.gotoParent();
     }
+
+    if (isFn) {
+      functionCCs.push(fnStack.pop()!);
+    }
   };
 
   traverse(tree.walk());
+
+  const ccSummary = summarizeFunctionComplexities(functionCCs, topLevelCC, totalBranches, 'ast-function');
 
   return {
     id: path.relative(projectRoot, absolutePath).replace(/\\/g, '/'),
@@ -96,6 +187,7 @@ export function parseSourceFile(absolutePath: string, projectRoot: string): Pars
     loc: source.split('\n').length,
     exports,
     rawImports,
-    cyclomaticComplexity,
+    cyclomaticComplexity: ccSummary.maxFunctionCC,
+    ...ccSummary,
   };
 }

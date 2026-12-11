@@ -44,10 +44,10 @@ export const swiftStrategy: FrameworkStrategy = {
 export const rustStrategy: FrameworkStrategy = {
   name: 'rust',
   check: (pkgPath, nodes, detected) => {
-    const scopeDir = path.dirname(pkgPath);
-    const cargoTomlFile = path.join(scopeDir, 'Cargo.toml').replace(/\\/g, '/');
-    if (fs.existsSync(cargoTomlFile)) {
-      const rsResult = detectRustProject(cargoTomlFile);
+    const normalized = pkgPath.replace(/\\/g, '/');
+    if (path.posix.basename(normalized) !== 'Cargo.toml') return;
+    if (fs.existsSync(pkgPath)) {
+      const rsResult = detectRustProject(normalized);
       if (rsResult.isActix) detected.push('actix-web');
       if (rsResult.isAxum) detected.push('axum');
       if (rsResult.isRocket) detected.push('rocket');
@@ -55,7 +55,7 @@ export const rustStrategy: FrameworkStrategy = {
       if (!rsResult.isActix && !rsResult.isAxum && !rsResult.isRocket && !rsResult.isWarp) {
         detected.push('rust-std');
       }
-      classifyRustNodes(nodes, cargoTomlFile);
+      classifyRustNodes(nodes, normalized);
     }
   },
 };

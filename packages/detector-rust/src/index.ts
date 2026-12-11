@@ -11,9 +11,6 @@ export interface RustFrameworkDetectionResult {
   packageScope: string | null;
 }
 
-/**
- * Checks if a project directory is a Rust web project (Cargo.toml with web frameworks).
- */
 export function detectRustProject(cargoTomlPath: string): RustFrameworkDetectionResult {
   let content = '';
   try {
@@ -43,28 +40,34 @@ interface ClassificationRule {
 }
 
 const CLASSIFICATION_RULES: ClassificationRule[] = [
-  // Handlers / Controllers / Routes / API
+  // Web Handlers / Controllers / Routes / API
   { patterns: ['**/handlers/**/*.rs', '**/controllers/**/*.rs', '**/routes/**/*.rs', '**/api/**/*.rs', '**/endpoints/**/*.rs'], role: 'controller', layer: 'presentation' },
-  // Models / Entities / Domain
-  { patterns: ['**/models/**/*.rs', '**/entities/**/*.rs', '**/domain/**/*.rs'], role: 'entity', layer: 'domain' },
-  // Services / UseCases
-  { patterns: ['**/services/**/*.rs', '**/use_cases/**/*.rs'], role: 'service', layer: 'application' },
-  // Repositories / Db / Storage / Persistence
+  // CLI / TUI / Commands
+  { patterns: ['**/cli/**/*.rs', 'cli/**/*.rs', '**/commands/**/*.rs', '**/cmd/**/*.rs', '**/bin/**/*.rs'], role: 'cli', layer: 'presentation' },
+  { patterns: ['**/tui/**/*.rs', 'tui/**/*.rs', '**/ui/**/*.rs', '**/widgets/**/*.rs'], role: 'tui', layer: 'presentation' },
+  // Hooks / Plugins
+  { patterns: ['**/plugins/**/*.rs', '**/hooks/**/*.rs'], role: 'plugin', layer: 'application' },
+  // Parsers / Analyzers
+  { patterns: ['**/parser*/**/*.rs', '**/*parser*.rs'], role: 'parser', layer: 'application' },
+  // Models / Entities / Domain / Core
+  { patterns: ['**/models/**/*.rs', '**/entities/**/*.rs', '**/domain/**/*.rs', '**/core/**/*.rs', '**/types/**/*.rs'], role: 'entity', layer: 'domain' },
+  // Services / UseCases / Engine
+  { patterns: ['**/services/**/*.rs', '**/use_cases/**/*.rs', '**/engine/**/*.rs'], role: 'service', layer: 'application' },
+  // Repositories / Db / Storage / Persistence / Adapters / Config
   { patterns: ['**/repositories/**/*.rs', '**/db/**/*.rs', '**/storage/**/*.rs', '**/persistence/**/*.rs'], role: 'repository', layer: 'infrastructure' },
+  { patterns: ['**/adapters/**/*.rs', '**/clients/**/*.rs', '**/io/**/*.rs', '**/network/**/*.rs'], role: 'adapter', layer: 'infrastructure' },
+  { patterns: ['**/config/**/*.rs', '**/*config*.rs'], role: 'config', layer: 'infrastructure' },
   // Middleware
   { patterns: ['**/middleware/**/*.rs', '**/middlewares/**/*.rs'], role: 'middleware', layer: 'infrastructure' },
   // DTOs / Schema
   { patterns: ['**/dtos/**/*.rs', '**/dto/**/*.rs', '**/schema/**/*.rs'], role: 'dto', layer: 'presentation' },
   // Entrypoints / Bootstrap
-  { patterns: ['**/src/main.rs', '**/src/lib.rs'], role: 'bootstrap', layer: 'application' },
+  { patterns: ['**/src/main.rs', 'src/main.rs', '**/src/lib.rs', 'src/lib.rs'], role: 'bootstrap', layer: 'application' },
 ];
 
-/**
- * Classifies a single Rust node based on Rust web application conventions.
- */
 export function classifyRustNode(node: GraphNode): GraphNode {
   for (const rule of CLASSIFICATION_RULES) {
-    if (micromatch.isMatch(node.id, rule.patterns, { dot: true })) {
+    if (micromatch.isMatch(node.id, rule.patterns, { dot: true, nocase: true })) {
       node.frameworkRole = rule.role;
       node.layer = rule.layer;
       return node;
@@ -76,15 +79,17 @@ export function classifyRustNode(node: GraphNode): GraphNode {
   return node;
 }
 
-/**
- * Classifies all Rust nodes belonging to a packageScope.
- */
 export function classifyRustNodes(
   nodes: GraphNode[],
   packageScopePath: string,
 ): GraphNode[] {
+  const normalizedScope = packageScopePath.replace(/\\/g, '/');
   return nodes.map((node) => {
-    if (node.packageScope !== packageScopePath) return node;
+    if (node.language !== 'rs') return node;
+    if (node.packageScope && node.packageScope.replace(/\\/g, '/') !== normalizedScope) {
+      // Allow classifying .rs files whose scope was shadowed by a non-Cargo manifest
+      if (node.packageScope.endsWith('Cargo.toml')) return node;
+    }
     return classifyRustNode(node);
   });
 }

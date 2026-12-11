@@ -50,7 +50,7 @@ export function applyLayerOverrides(
 export function resolveParentPackages(projectPath: string, packageJsonPaths: string[]): void {
   let dir = path.dirname(projectPath);
   for (let i = 0; i < 3; i++) {
-    const parentPkg = path.join(dir, 'package.json');
+    const parentPkg = path.join(dir, 'package.json').replace(/\\/g, '/');
     if (fs.existsSync(parentPkg) && !packageJsonPaths.includes(parentPkg)) {
       packageJsonPaths.push(parentPkg);
     }
@@ -59,7 +59,7 @@ export function resolveParentPackages(projectPath: string, packageJsonPaths: str
     dir = parent;
   }
   if (packageJsonPaths.length === 0) {
-    packageJsonPaths.push(path.join(projectPath, 'package.json'));
+    packageJsonPaths.push(path.join(projectPath, 'package.json').replace(/\\/g, '/'));
   }
 }
 

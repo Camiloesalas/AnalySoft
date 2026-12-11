@@ -49,9 +49,9 @@ export function renderTooltipContent(tooltipEl: HTMLDivElement, d: Record<string
   statsGrid.append(
     createStatSpan('Rol', d.displayName ?? '', '#c7d2fe'),
     createStatSpan('LOC', d.loc ?? 0, '#e2e8f0'),
-    createStatSpan('Fan-in', d.fanIn ?? 0, '#e2e8f0'),
+    createStatSpan('Fan-in (prod)', d.fanIn ?? 0, '#e2e8f0'),
     createStatSpan('Fan-out', d.fanOut ?? 0, '#e2e8f0'),
-    createStatSpan('Complejidad', d.complexity ?? 0, '#e2e8f0'),
+    createStatSpan('Max CC fn', d.complexity ?? 0, '#e2e8f0'),
   );
 
   if (d.inCycle) {

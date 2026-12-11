@@ -56,7 +56,9 @@ function buildTopOffenders(nodes: GraphNode[], weights: ScoringWeights): TopOffe
         nodeId: node.id,
         healthScore: node.healthScore,
         loc: node.loc,
-        topReason: top ? `${top.label} (-${top.pointsLost} pts)` : `CC=${node.metrics.cyclomaticComplexity}`,
+        topReason: top
+          ? `${top.label} (-${top.pointsLost} pts)`
+          : `Max Fn CC=${node.metrics.maxFunctionCC ?? node.metrics.cyclomaticComplexity}`,
       };
     });
 }

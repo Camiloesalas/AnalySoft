@@ -1,4 +1,5 @@
 import type { GraphNode, ScoringWeights } from '@analysoft/types';
+import { getProductionDependents, isGodObjectNode } from '../health-scorer';
 import { DEFAULT_WEIGHTS } from '../weights';
 import type { HealthVerdict, PenaltyBreakdown } from './advisor-types';
 import { buildComplexityPenalty, buildCyclePenalty, buildFanInPenalty } from './penalty-rules';
@@ -14,21 +15,23 @@ export function resolveVerdict(score: number): {
 
 function buildStructuralPenalties(node: GraphNode, weights: ScoringWeights): PenaltyBreakdown[] {
   const items: PenaltyBreakdown[] = [];
-  if (node.loc > 300 && node.metrics.fanIn > 10) {
+  const prodDeps = getProductionDependents(node);
+
+  if (isGodObjectNode(node)) {
     items.push({
       factor: 'godObject',
-      label: `God Object (${node.loc} LOC + Fan-in=${node.metrics.fanIn})`,
+      label: `God Object (${node.loc} LOC + ${prodDeps} dep. prod.)`,
       pointsLost: weights.godObjectPenalty,
-      explanation: `Concentra demasiadas líneas (${node.loc}) y además demasiados dependientes (${node.metrics.fanIn}).`,
+      explanation: `Concentra demasiadas líneas de producción (${node.loc}) y además demasiados dependientes de producción (${prodDeps}).`,
       suggestion: `Separa responsabilidades en submódulos por dominio (< 250 LOC) para eliminar la penalización de -${weights.godObjectPenalty} pts.`,
     });
   }
-  if (node.layer === 'domain' && node.metrics.fanIn > 15) {
+  if (node.layer === 'domain' && prodDeps > 15) {
     items.push({
       factor: 'domainInstability',
-      label: `Inestabilidad en Dominio (Fan-in=${node.metrics.fanIn})`,
+      label: `Inestabilidad en Dominio (${prodDeps} dep. prod.)`,
       pointsLost: weights.domainInstabilityPenalty,
-      explanation: `Es un archivo de capa domain con ${node.metrics.fanIn} consumidores directos; cualquier cambio rompe la arquitectura.`,
+      explanation: `Es un archivo de capa domain con ${prodDeps} consumidores directos de producción; cualquier cambio rompe la arquitectura.`,
       suggestion: `Divide las reglas de negocio en agregados o servicios de dominio enfocados para recuperar +${weights.domainInstabilityPenalty} pts.`,
     });
   }

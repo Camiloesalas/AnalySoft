@@ -78,7 +78,7 @@ export function printWorstFiles(nodes: GraphNode[]): void {
   for (const n of worst) {
     console.log(
       `    ${scoreColor(n.healthScore)(String(n.healthScore).padStart(3))}  ${chalk.white(n.id)}  ${chalk.gray(
-        `[${n.frameworkRole}, CC=${n.metrics.cyclomaticComplexity}]`,
+        `[${n.frameworkRole}, MaxFnCC=${n.metrics.maxFunctionCC ?? n.metrics.cyclomaticComplexity}]`,
       )}`,
     );
   }

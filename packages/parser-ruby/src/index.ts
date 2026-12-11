@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { SupportedLanguage } from '@analysoft/types';
+import type { CcMeasurementMode, SupportedLanguage } from '@analysoft/types';
 
 export interface RawRubyImport {
   specifier: string;
@@ -15,12 +15,11 @@ export interface ParsedRubyFile {
   loc: number;
   rawImports: RawRubyImport[];
   cyclomaticComplexity: number;
+  totalFileCC: number;
+  ccMeasurementMode: CcMeasurementMode;
   moduleOrClassName: string | null;
 }
 
-/**
- * Parses a single .rb file and extracts requires, module/class definitions, and complexity.
- */
 export function parseRubyFile(absolutePath: string, projectRoot: string): ParsedRubyFile | null {
   let source: string;
   try {
@@ -30,65 +29,73 @@ export function parseRubyFile(absolutePath: string, projectRoot: string): Parsed
   }
 
   const rawImports: RawRubyImport[] = [];
-  let cyclomaticComplexity = 1;
+  let branches = 0;
   let moduleOrClassName: string | null = null;
-
   const lines = source.split('\n');
 
   for (const line of lines) {
     const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
 
-    // Ignore comments
-    if (trimmed.startsWith('#')) continue;
-
-    // Class / Module name extraction
     const classMatch = trimmed.match(/^(?:class|module)\s+([A-Za-z0-9_:]+)/);
     if (classMatch && !moduleOrClassName) {
       moduleOrClassName = classMatch[1];
     }
 
-    // Cyclomatic complexity
-    if (/\b(if|unless|elsif|while|until|for|case|when|rescue|\&\&|\|\||\band\b|\bor\b)\b/.test(trimmed)) {
-      cyclomaticComplexity++;
-    }
+    const kwMatches = trimmed.match(/\b(?:if|unless|elsif|while|until|for|when|rescue|and|or)\b/g);
+    const opMatches = trimmed.match(/&&|\|\|/g);
+    branches += (kwMatches?.length ?? 0) + (opMatches?.length ?? 0);
 
-    // Require & require_relative
     const requireMatch = trimmed.match(/\b(require|require_relative)\s+['"]([^'"]+)['"]/);
     if (requireMatch) {
       const isRelative = requireMatch[1] === 'require_relative';
       const spec = requireMatch[2];
-      if (!rawImports.some(i => i.specifier === spec)) {
+      if (!rawImports.some((i) => i.specifier === spec)) {
         rawImports.push({ specifier: spec, importedSymbols: [], isRelative });
       }
     }
   }
 
-  const id = path.relative(projectRoot, absolutePath).replace(/\\/g, '/');
-  const loc = lines.length;
+  const totalFileCC = 1 + branches;
 
   return {
-    id,
+    id: path.relative(projectRoot, absolutePath).replace(/\\/g, '/'),
     absolutePath,
     language: 'rb',
-    loc,
+    loc: lines.length,
     rawImports,
-    cyclomaticComplexity,
+    cyclomaticComplexity: totalFileCC,
+    totalFileCC,
+    ccMeasurementMode: 'fallback-density',
     moduleOrClassName,
   };
 }
 
-/**
- * Resolves a Ruby require or require_relative specifier to a relative file ID.
- */
 export function resolveRubyRequire(
   specifier: string,
   sourceAbsolutePath: string,
   fileIds: Set<string>,
+  projectRoot?: string,
 ): string | null {
-  const cleanSpec = specifier.endsWith('.rb') ? specifier : `${specifier}.rb`;
+  const trimmed = specifier.trim();
+  if (!trimmed) return null;
+  const cleanSpec = trimmed.endsWith('.rb') ? trimmed : `${trimmed}.rb`;
 
+  if (projectRoot && sourceAbsolutePath) {
+    const sourceDir = path.dirname(sourceAbsolutePath);
+    const relCandidate = path
+      .relative(projectRoot, path.resolve(sourceDir, cleanSpec))
+      .replace(/\\/g, '/');
+    if (fileIds.has(relCandidate)) return relCandidate;
+  }
+
+  if (fileIds.has(cleanSpec)) return cleanSpec;
+
+  const cleanLower = cleanSpec.toLowerCase();
+  const suffixed = `/${cleanLower}`;
   for (const id of fileIds) {
-    if (id.endsWith(cleanSpec) || id.toLowerCase().endsWith(cleanSpec.toLowerCase())) {
+    const lower = id.toLowerCase();
+    if (lower === cleanLower || lower.endsWith(suffixed)) {
       return id;
     }
   }

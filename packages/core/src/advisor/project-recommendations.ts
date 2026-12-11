@@ -1,8 +1,12 @@
 import type { GraphNode, ProjectGraph, ScoringWeights } from '@analysoft/types';
-import { calculateOverallHealthScore } from '../health-scorer';
+import {
+  calculateOverallHealthScore,
+  computeComplexityPenalty,
+  HEALTHY_MAX_FUNCTION_CC,
+  isGodObjectNode,
+} from '../health-scorer';
 import type { ProjectRecommendation } from './advisor-types';
 import { isLayerInversion } from './blast-radius';
-import { computePenaltyBreakdown } from './penalty-breakdown';
 
 export function estimateScoreGain(
   nodes: GraphNode[],
@@ -32,14 +36,14 @@ export function buildCycleRecommendation(nodes: GraphNode[]): ProjectRecommendat
 }
 
 export function buildGodObjectRecommendation(nodes: GraphNode[]): ProjectRecommendation | null {
-  const gods = nodes.filter((n) => n.loc > 300 && n.metrics.fanIn > 10);
+  const gods = nodes.filter((n) => isGodObjectNode(n));
   if (gods.length === 0) return null;
   const ids = gods.map((n) => n.id);
   return {
     id: 'split-god-objects',
     priority: 'critical',
-    title: `Dividir ${gods.length} God Object(s) (>300 LOC y >10 dependientes)`,
-    why: 'Concentran demasiada lógica y demasiado acoplamiento entrante; cada cambio arriesga romper media app.',
+    title: `Dividir ${gods.length} God Object(s) (>300 LOC y >10 dep. de producción)`,
+    why: 'Concentran demasiada lógica y demasiado acoplamiento entrante de producción; cada cambio arriesga romper media app.',
     action: 'Divide cada archivo por responsabilidad en submódulos < 250 LOC con contratos pequeños.',
     estimatedHealthGain: estimateScoreGain(nodes, new Set(ids), 85),
     targetNodeIds: ids.slice(0, 5),
@@ -51,18 +55,22 @@ export function buildComplexityRecommendation(
   weights: ScoringWeights,
 ): ProjectRecommendation | null {
   const complex = nodes
-    .filter((n) => n.healthScore < 80 && n.metrics.cyclomaticComplexity > 13)
-    .sort((a, b) => b.metrics.cyclomaticComplexity - a.metrics.cyclomaticComplexity);
+    .filter((n) => n.healthScore < 80 && computeComplexityPenalty(n, weights) > 0)
+    .sort((a, b) => computeComplexityPenalty(b, weights) - computeComplexityPenalty(a, weights));
   if (complex.length === 0) return null;
   const worst = complex[0];
-  const penalties = computePenaltyBreakdown(worst, weights);
-  const ccLost = penalties.find((p) => p.factor === 'complexity')?.pointsLost ?? 20;
+  const ccLost = computeComplexityPenalty(worst, weights);
+  const worstMetric = worst.metrics.maxFunctionCC ?? worst.metrics.cyclomaticComplexity;
+  const metricText =
+    worst.metrics.ccMeasurementMode === 'fallback-density'
+      ? `alta densidad lógica en ${worst.loc} LOC`
+      : `Max CC por función=${worstMetric}`;
   return {
     id: 'reduce-complexity',
     priority: worst.healthScore < 50 ? 'critical' : 'high',
-    title: `Reducir complejidad ciclomática en ${complex.length} archivo(s)`,
-    why: `Archivos como "${worst.id}" (CC=${worst.metrics.cyclomaticComplexity}) pierden hasta -${ccLost} pts por exceso de ramas lógicas.`,
-    action: 'Usa retornos tempranos, tablas de despacho (maps) y extrae funciones puras (< 50 líneas) hasta bajar CC <= 13.',
+    title: `Reducir funciones complejas en ${complex.length} archivo(s)`,
+    why: `Archivos como "${worst.id}" (${metricText}) pierden hasta -${ccLost} pts por funciones con demasiadas ramas lógicas.`,
+    action: `Refactoriza las funciones que superen CC > ${HEALTHY_MAX_FUNCTION_CC} usando retornos tempranos, tablas de despacho y helpers puros.`,
     estimatedHealthGain: estimateScoreGain(nodes, new Set(complex.map((n) => n.id)), 88),
     targetNodeIds: complex.slice(0, 5).map((n) => n.id),
   };
@@ -89,4 +97,3 @@ export function buildLayerInversionRecommendation(graph: ProjectGraph): ProjectR
     targetNodeIds: Array.from(invertedIds).slice(0, 5),
   };
 }
-

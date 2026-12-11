@@ -1,6 +1,7 @@
 'use client';
 
-import type { GraphNode, ProjectGraph } from '@analysoft/types';
+import React from 'react';
+import type { ArchitecturePattern, GraphNode, ProjectGraph } from '@analysoft/types';
 import { ProjectAdvisorCard } from '@/components/advisor/ProjectAdvisorCard';
 import { getRoleMeta } from '@/lib/icons';
 
@@ -14,6 +15,62 @@ const TIER_COLORS = {
   yellow: { bg: 'bg-amber-500/10',   text: 'text-amber-400',   border: 'border-amber-500/20' },
   red:    { bg: 'bg-red-500/10',     text: 'text-red-400',     border: 'border-red-500/20' },
 };
+
+const PATTERN_LABELS: Record<string, string> = {
+  layered: 'En Capas',
+  hexagonal: 'Hexagonal',
+  microservices: 'Microservicios',
+  spaghetti: 'Spaghetti (alto acoplamiento)',
+  unclassified: 'Mixta / Sin patrón único',
+};
+
+export interface ArchitectureDisplayMeta {
+  label: string;
+  colorClass: string;
+  barGradient: string;
+  caption?: string;
+}
+
+export function formatArchitectureDisplay(
+  pattern: ArchitecturePattern | null,
+  confidence: number,
+): ArchitectureDisplayMeta {
+  if (!pattern || pattern === 'unclassified') {
+    return {
+      label: PATTERN_LABELS.unclassified,
+      colorClass: 'text-slate-300',
+      barGradient: 'linear-gradient(90deg, #475569, #64748b)',
+      caption: 'Común en CLIs, librerías y repos multi-paradigma',
+    };
+  }
+
+  if (pattern.startsWith('hybrid:')) {
+    const parts = pattern
+      .slice('hybrid:'.length)
+      .split('+')
+      .map((part) => PATTERN_LABELS[part] ?? part);
+    return {
+      label: `Híbrida · ${parts.join(' + ')}`,
+      colorClass: 'text-cyan-300',
+      barGradient: 'linear-gradient(90deg, #6366f1, #06b6d4)',
+      caption: 'Combina convenciones de varios estilos',
+    };
+  }
+
+  if (pattern === 'spaghetti') {
+    return {
+      label: PATTERN_LABELS.spaghetti,
+      colorClass: 'text-red-400',
+      barGradient: 'linear-gradient(90deg, #ef4444, #f59e0b)',
+    };
+  }
+
+  return {
+    label: PATTERN_LABELS[pattern] ?? pattern,
+    colorClass: confidence >= 70 ? 'text-emerald-400' : 'text-indigo-300',
+    barGradient: 'linear-gradient(90deg, #6366f1, #10b981)',
+  };
+}
 
 function HealthRing({ score }: { score: number }) {
   const r = 36;
@@ -46,22 +103,23 @@ export function MetricsPanel({ graph, onSelectNode }: MetricsPanelProps) {
 
   const circularNodes = nodes.filter((n) => n.metrics.cycleLength > 1).length;
   const avgFanIn = nodes.length
-    ? Math.round(nodes.reduce((s, n) => s + n.metrics.fanIn, 0) / nodes.length)
+    ? Math.round(
+        nodes.reduce((s, n) => s + (n.metrics.productionDependents ?? n.metrics.fanIn), 0) / nodes.length,
+      )
     : 0;
-  const maxComplexity = nodes.reduce(
-    (max, n) => (n.metrics.cyclomaticComplexity > max ? n.metrics.cyclomaticComplexity : max),
-    0,
-  );
+  const maxFnComplexity = nodes.reduce((max, n) => {
+    const val = n.metrics.maxFunctionCC ?? n.metrics.cyclomaticComplexity;
+    return val > max ? val : max;
+  }, 0);
 
   const categoryCounts: Record<string, number> = {};
   for (const n of nodes) {
-    const meta = getRoleMeta(n.frameworkRole);
-    categoryCounts[meta.category] = (categoryCounts[meta.category] ?? 0) + 1;
+    const roleMeta = getRoleMeta(n.frameworkRole);
+    categoryCounts[roleMeta.category] = (categoryCounts[roleMeta.category] ?? 0) + 1;
   }
+  const sortedCategories = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
 
-  const archColor =
-    meta.architectureConfidence >= 70 ? 'text-emerald-400' :
-    meta.architectureConfidence >= 50 ? 'text-amber-400' : 'text-red-400';
+  const archDisplay = formatArchitectureDisplay(meta.detectedArchitecture, meta.architectureConfidence);
 
   return (
     <div className="p-4 space-y-5">
@@ -88,22 +146,24 @@ export function MetricsPanel({ graph, onSelectNode }: MetricsPanelProps) {
         </div>
       </div>
 
-      {/* Project Advisor: why healthy/risky/critical + actionable recommendations */}
       <ProjectAdvisorCard graph={graph} onSelectNode={onSelectNode} />
 
       <div className="glass rounded-xl p-3 space-y-2">
         <h3 className="text-[10px] text-gray-500 uppercase tracking-wider">Patrón Arquitectónico</h3>
-        <div className="flex items-center justify-between">
-          <span className={`text-sm font-bold capitalize ${archColor}`}>
-            {meta.detectedArchitecture ?? 'No clasificado'}
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-sm font-bold ${archDisplay.colorClass}`}>
+            {archDisplay.label}
           </span>
-          <span className="text-xs text-gray-400">{meta.architectureConfidence}% conf.</span>
+          <span className="text-xs text-gray-400 shrink-0">{meta.architectureConfidence}% conf.</span>
         </div>
+        {archDisplay.caption && (
+          <p className="text-[10px] text-gray-500">{archDisplay.caption}</p>
+        )}
         <div className="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
           <div className="h-full rounded-full transition-all duration-700"
             style={{
               width: `${meta.architectureConfidence}%`,
-              background: `linear-gradient(90deg, #6366f1, #06b6d4)`,
+              background: archDisplay.barGradient,
             }} />
         </div>
       </div>
@@ -111,7 +171,7 @@ export function MetricsPanel({ graph, onSelectNode }: MetricsPanelProps) {
       <div>
         <h3 className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">Desglose Técnico</h3>
         <div className="space-y-1.5">
-          {Object.entries(categoryCounts).map(([cat, count]) => (
+          {sortedCategories.map(([cat, count]) => (
             <div key={cat} className="flex items-center justify-between py-1 px-2 rounded-lg bg-gray-900/40 text-xs">
               <span className="text-gray-300">{cat}</span>
               <span className="font-mono font-bold text-indigo-400">{count}</span>
@@ -124,10 +184,10 @@ export function MetricsPanel({ graph, onSelectNode }: MetricsPanelProps) {
         <h3 className="text-[10px] text-gray-500 uppercase tracking-wider mb-2">Métricas Clave</h3>
         <div className="space-y-2 text-xs">
           {[
-            { label: 'Total de archivos', value: nodes.length },
+            { label: 'Total de archivos (prod.)', value: nodes.length },
             { label: 'Archivos en ciclos', value: circularNodes, alert: circularNodes > 0 },
-            { label: 'Promedio acoplamiento', value: avgFanIn, alert: avgFanIn > 10 },
-            { label: 'Máxima complejidad', value: maxComplexity, alert: maxComplexity > 20 },
+            { label: 'Promedio dep. producción', value: avgFanIn, alert: avgFanIn > 10 },
+            { label: 'Max CC por función', value: maxFnComplexity, alert: maxFnComplexity > 15 },
           ].map((m) => (
             <div key={m.label} className="flex items-center justify-between">
               <span className="text-gray-400">{m.label}</span>

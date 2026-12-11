@@ -1,6 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { SupportedLanguage } from '@analysoft/types';
+import type { CcMeasurementMode, SupportedLanguage } from '@analysoft/types';
+import {
+  analyzeRustFunctionComplexity,
+  extractRustImports,
+  splitRustTestCode,
+} from './rust-scanner';
+
+export { stripRustCommentsAndStrings, splitRustTestCode } from './rust-scanner';
 
 export interface RawRustImport {
   specifier: string;
@@ -12,14 +19,18 @@ export interface ParsedRustFile {
   absolutePath: string;
   language: SupportedLanguage;
   loc: number;
+  testLoc: number;
   rawImports: RawRustImport[];
   cyclomaticComplexity: number;
+  maxFunctionCC: number;
+  avgFunctionCC: number;
+  highComplexityFunctionsCount: number;
+  functionCount: number;
+  totalFileCC: number;
+  ccMeasurementMode: CcMeasurementMode;
   symbolNames: string[];
 }
 
-/**
- * Parses a single .rs file and extracts `use` imports, `mod` declarations, type symbols, and complexity.
- */
 export function parseRustFile(absolutePath: string, projectRoot: string): ParsedRustFile | null {
   let source: string;
   try {
@@ -28,98 +39,154 @@ export function parseRustFile(absolutePath: string, projectRoot: string): Parsed
     return null;
   }
 
-  const rawImports: RawRustImport[] = [];
-  let cyclomaticComplexity = 1;
+  const { productionCode, productionLoc, testLoc } = splitRustTestCode(source);
+  const importSpecs = extractRustImports(productionCode);
+  const rawImports: RawRustImport[] = importSpecs.map((specifier) => ({
+    specifier,
+    importedSymbols: [],
+  }));
+
   const symbolNames: string[] = [];
-
-  const lines = source.split('\n');
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    // Ignore single line comments
-    if (trimmed.startsWith('//')) continue;
-
-    // Use statements: use crate::models::User; use super::*; use actix_web::web;
-    const useMatch = trimmed.match(/^pub\s+use\s+([A-Za-z0-9_:]+)|^use\s+([A-Za-z0-9_:]+)/);
-    if (useMatch) {
-      const spec = useMatch[1] || useMatch[2];
-      if (spec && !rawImports.some(i => i.specifier === spec)) {
-        rawImports.push({ specifier: spec, importedSymbols: [] });
-      }
-    }
-
-    // Mod statements: mod handlers; pub mod models;
-    const modMatch = trimmed.match(/^(?:pub\s+)?mod\s+([A-Za-z0-9_]+);/);
-    if (modMatch) {
-      const modName = modMatch[1];
-      if (!rawImports.some(i => i.specifier === modName)) {
-        rawImports.push({ specifier: `crate::${modName}`, importedSymbols: [] });
-      }
-    }
-
-    // Type declarations: struct, enum, fn, trait
-    const declMatch = trimmed.match(/^(?:pub(?:\(crate\)\)?)\s+)*(?:struct|enum|trait|union|type)\s+([A-Za-z0-9_]+)/);
-    if (declMatch) {
-      symbolNames.push(declMatch[1]);
-    }
-
-    // Cyclomatic complexity
-    if (/\b(if|else\s+if|match|for|while|loop|\&\&|\|\||\?)\b/.test(trimmed)) {
-      cyclomaticComplexity++;
-    }
+  const declRe =
+    /(?:^|\n)\s*(?:pub(?:\s*\([^)]*\))?\s+)*(?:struct|enum|trait|union|type)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+  let declMatch: RegExpExecArray | null;
+  while ((declMatch = declRe.exec(productionCode)) !== null) {
+    symbolNames.push(declMatch[1]);
   }
 
+  const ccSummary = analyzeRustFunctionComplexity(productionCode);
   const id = path.relative(projectRoot, absolutePath).replace(/\\/g, '/');
-  const loc = lines.length;
 
   return {
     id,
     absolutePath,
     language: 'rs',
-    loc,
+    loc: productionLoc,
+    testLoc,
     rawImports,
-    cyclomaticComplexity,
+    cyclomaticComplexity: ccSummary.maxFunctionCC,
+    ...ccSummary,
+    ccMeasurementMode: ccSummary.functionCount > 0 ? 'heuristic-function' : 'fallback-density',
     symbolNames,
   };
 }
 
+function findCrateSrcRoot(sourceRelPosix: string): string {
+  const srcSegmentIdx = sourceRelPosix.lastIndexOf('/src/');
+  if (srcSegmentIdx !== -1) {
+    return sourceRelPosix.slice(0, srcSegmentIdx + 4);
+  }
+  if (sourceRelPosix.startsWith('src/')) {
+    return 'src';
+  }
+  return '';
+}
+
+function getModuleBaseDir(sourceRelPosix: string): string {
+  const dir = path.posix.dirname(sourceRelPosix);
+  const base = path.posix.basename(sourceRelPosix);
+  if (base === 'mod.rs' || base === 'lib.rs' || base === 'main.rs') {
+    return dir === '.' ? '' : dir;
+  }
+  const stem = base.replace(/\.rs$/i, '');
+  return dir === '.' ? stem : `${dir}/${stem}`;
+}
+
+function matchCandidateSegments(
+  baseDir: string,
+  segments: string[],
+  fileIds: Set<string>,
+): string | null {
+  // Try longest to shortest prefix so `crate::notifications::Notification` resolves to `src/notifications.rs`
+  for (let len = segments.length; len >= 1; len--) {
+    const subPath = segments.slice(0, len).join('/');
+    const prefix = baseDir ? `${baseDir}/${subPath}` : subPath;
+    const fileCand = `${prefix}.rs`;
+    if (fileIds.has(fileCand)) return fileCand;
+    const modCand = `${prefix}/mod.rs`;
+    if (fileIds.has(modCand)) return modCand;
+  }
+  return null;
+}
+
 /**
- * Resolves a Rust `use` specifier or module declaration to a relative file ID.
+ * Resolves internal Rust imports (`crate::`, `super::`, `self::`, `mod`) strictly
+ * within the owning crate/module directory — never matching external crates or arbitrary basenames.
  */
 export function resolveRustImport(
   specifier: string,
   sourceAbsolutePath: string,
   fileIds: Set<string>,
+  projectRoot?: string,
 ): string | null {
-  // Skip std or external crates (no crate:: or super:: or self::)
-  if (
-    specifier.startsWith('std::') ||
-    specifier.startsWith('core::') ||
-    specifier.startsWith('alloc::') ||
-    specifier.startsWith('actix_web::') ||
-    specifier.startsWith('axum::') ||
-    specifier.startsWith('tokio::') ||
-    specifier.startsWith('serde::')
-  ) {
+  const trimmed = specifier.trim().replace(/::\*$/, '');
+  if (!trimmed) return null;
+
+  const isCrate = trimmed.startsWith('crate::');
+  const isSuper = trimmed.startsWith('super::');
+  const isSelf = trimmed.startsWith('self::');
+
+  if (!isCrate && !isSuper && !isSelf) {
+    // External crate (std, tokio, serde, anyhow, etc.) — never match local filenames by basename
     return null;
   }
 
-  // Convert crate::models::user -> models/user.rs or models/user/mod.rs
-  let relativePath = specifier
-    .replace(/^crate::/, '')
-    .replace(/^super::/, '')
-    .replace(/^self::/, '')
-    .replace(/::/g, '/');
+  const sourceRel = projectRoot
+    ? path.relative(projectRoot, sourceAbsolutePath).replace(/\\/g, '/')
+    : sourceAbsolutePath.replace(/\\/g, '/');
 
-  for (const id of fileIds) {
-    if (
-      id.endsWith(`${relativePath}.rs`) ||
-      id.endsWith(`${relativePath}/mod.rs`) ||
-      id.toLowerCase().endsWith(`${relativePath.toLowerCase()}.rs`)
-    ) {
-      return id;
-    }
+  if (isCrate) {
+    const rest = trimmed.slice('crate::'.length).replace(/::+$/, '');
+    if (!rest) return null;
+    const segments = rest.split('::').filter((s) => s && s !== '*' && s !== 'self');
+    if (segments.length === 0) return null;
+    const crateSrcRoot = findCrateSrcRoot(sourceRel);
+    return matchCandidateSegments(crateSrcRoot, segments, fileIds);
+  }
+
+  if (isSelf) {
+    const rest = trimmed.slice('self::'.length).replace(/::+$/, '');
+    if (!rest) return null;
+    const segments = rest.split('::').filter((s) => s && s !== '*' && s !== 'self');
+    if (segments.length === 0) return null;
+    const modDir = getModuleBaseDir(sourceRel);
+    const direct = matchCandidateSegments(modDir, segments, fileIds);
+    if (direct) return direct;
+    const siblingDir = path.posix.dirname(sourceRel);
+    return matchCandidateSegments(siblingDir === '.' ? '' : siblingDir, segments, fileIds);
+  }
+
+  // super::...
+  let rest = trimmed;
+  let currentDir = path.posix.dirname(sourceRel);
+  if (currentDir === '.') currentDir = '';
+  const baseName = path.posix.basename(sourceRel);
+  let superSteps = 0;
+
+  while (rest.startsWith('super::')) {
+    superSteps++;
+    rest = rest.slice('super::'.length);
+  }
+  rest = rest.replace(/::+$/, '');
+  if (!rest) return null;
+
+  // For regular file `src/a/b.rs`, first `super::` is `src/a`; for `src/a/mod.rs`, first `super::` is `src`
+  const levelsUp = baseName === 'mod.rs' ? superSteps : Math.max(0, superSteps - 1);
+  for (let i = 0; i < levelsUp; i++) {
+    currentDir = currentDir.includes('/') ? currentDir.slice(0, currentDir.lastIndexOf('/')) : '';
+  }
+
+  const segments = rest.split('::').filter((s) => s && s !== '*' && s !== 'self');
+  if (segments.length === 0) return null;
+  const direct = matchCandidateSegments(currentDir, segments, fileIds);
+  if (direct) return direct;
+
+  // Fallback for `use super::Symbol;` where Symbol is defined in the parent module file itself
+  if (currentDir) {
+    const parentFile = `${currentDir}.rs`;
+    if (parentFile !== sourceRel && fileIds.has(parentFile)) return parentFile;
+    const parentMod = `${currentDir}/mod.rs`;
+    if (parentMod !== sourceRel && fileIds.has(parentMod)) return parentMod;
   }
 
   return null;

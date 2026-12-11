@@ -11,6 +11,7 @@ export function detectGraphCycles(nodes: GraphNode[], edges: GraphEdge[]): void 
 
   for (const edge of edges) {
     if (
+      edge.source !== edge.target &&
       graph.hasNode(edge.source) &&
       graph.hasNode(edge.target) &&
       !graph.hasEdge(edge.source, edge.target)

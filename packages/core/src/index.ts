@@ -3,7 +3,15 @@
  * Logic lives in health-scorer.ts, architecture-detector.ts and weights.ts.
  */
 
-export { calculateHealthScore, calculateOverallHealthScore } from './health-scorer';
+export {
+  calculateHealthScore,
+  calculateOverallHealthScore,
+  computeComplexityPenalty,
+  getComplexityDensity,
+  getProductionDependents,
+  isGodObjectNode,
+  HEALTHY_MAX_FUNCTION_CC,
+} from './health-scorer';
 export type { HealthTier } from './health-scorer';
 
 export { detectArchitecture } from './architecture-detector';

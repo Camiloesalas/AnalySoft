@@ -72,8 +72,10 @@ export interface GraphNode {
   language: SupportedLanguage;
   /** Null until a framework detector runs */
   frameworkRole: FrameworkRole | null;
-  /** Lines of code */
+  /** Lines of production code */
   loc: number;
+  /** Inline test lines excluded from production LOC (e.g. Rust #[cfg(test)] blocks) */
+  testLoc?: number;
   exports: string[];
   metrics: NodeMetrics;
   /** 0–100, higher is healthier */
@@ -84,13 +86,34 @@ export interface GraphNode {
   packageScope: string | null;
 }
 
+export type CcMeasurementMode = 'ast-function' | 'heuristic-function' | 'fallback-density';
+
 export interface NodeMetrics {
-  /** Number of modules that import this node */
+  /** Number of production modules that import this node */
   fanIn: number;
   /** Number of modules this node imports */
   fanOut: number;
-  /** McCabe cyclomatic complexity for the file */
+  /** Distinct production files importing this node (used for coupling & God Object rules) */
+  productionDependents?: number;
+  /** Distinct test files importing this node (informational only; excluded from God Object rules) */
+  testDependents?: number;
+  /**
+   * Primary McCabe cyclomatic complexity for scoring:
+   * equals maxFunctionCC when function boundaries are parsed, or totalFileCC in fallback-density mode.
+   */
   cyclomaticComplexity: number;
+  /** Highest cyclomatic complexity of any single function/method in the file */
+  maxFunctionCC?: number;
+  /** Average cyclomatic complexity across detected functions in the file */
+  avgFunctionCC?: number;
+  /** Number of individual functions with CC > 15 */
+  highComplexityFunctionsCount?: number;
+  /** Number of functions/methods detected in the file */
+  functionCount?: number;
+  /** Whole-file summed cyclomatic complexity (informational) */
+  totalFileCC?: number;
+  /** How cyclomatic complexity was measured for this file */
+  ccMeasurementMode?: CcMeasurementMode;
   /**
    * Size of the Strongly Connected Component (SCC) this node belongs to.
    * cycleLength === 1 means the node is NOT in any cycle.

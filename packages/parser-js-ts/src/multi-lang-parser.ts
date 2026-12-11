@@ -66,15 +66,20 @@ const RESOLVER_BY_LANG: Partial<Record<SupportedLanguage, LangResolverFn>> = {
   php: (spec, _src, root, ids) => resolvePhpNamespace(spec, root, ids),
   java: (spec, _src, _root, ids) => resolveJavaKtImport(spec, ids),
   kt: (spec, _src, _root, ids) => resolveJavaKtImport(spec, ids),
-  py: (spec, _src, _root, ids) => resolvePythonImport(spec, ids),
+  py: (spec, src, _root, ids) => resolvePythonImport(spec, ids, src.id),
   go: (spec, _src, root, ids) => resolveGoImport(spec, getGoModule(root), ids),
   cs: (spec, _src, _root, ids) => resolveCSharpUsing(spec, ids),
-  rb: (spec, _src, root, ids) => resolveRubyRequire(spec, root, ids),
+  rb: (spec, src, root, ids) => resolveRubyRequire(spec, src.absolutePath, ids, root),
   swift: (spec, _src, _root, ids) => resolveSwiftImport(spec, ids),
-  rs: (spec, src, _root, ids) => resolveRustImport(spec, src.absolutePath, ids),
+  rs: (spec, src, root, ids) => resolveRustImport(spec, src.absolutePath, ids, root),
 };
 
 const JS_TS_LANGS = new Set<SupportedLanguage>(['ts', 'tsx', 'js', 'jsx']);
+
+export function normalizeAbsPathKey(absPath: string): string {
+  const posix = absPath.replace(/\\/g, '/');
+  return process.platform === 'win32' ? posix.toLowerCase() : posix;
+}
 
 export function resolveTargetNode(
   rawImport: RawImport,
@@ -89,7 +94,8 @@ export function resolveTargetNode(
 
   if (JS_TS_LANGS.has(lang)) {
     const resolvedAbs = resolveImport(spec, sourceFile.absolutePath);
-    return resolvedAbs ? (nodeIndexByAbsPath.get(resolvedAbs) ?? null) : null;
+    if (!resolvedAbs) return null;
+    return nodeIndexByAbsPath.get(normalizeAbsPathKey(resolvedAbs)) ?? null;
   }
 
   const resolver = RESOLVER_BY_LANG[lang];

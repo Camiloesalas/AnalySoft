@@ -21,6 +21,12 @@ export function runGoParse(filePath: string, projectRoot: string): ParsedFile | 
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -43,6 +49,12 @@ export function runCSharpParse(filePath: string, projectRoot: string): ParsedFil
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -65,6 +77,8 @@ export function runRubyParse(filePath: string, projectRoot: string): ParsedFile 
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -87,6 +101,8 @@ export function runSwiftParse(filePath: string, projectRoot: string): ParsedFile
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -102,6 +118,7 @@ export function runRustParse(filePath: string, projectRoot: string): ParsedFile 
       absolutePath: result.absolutePath,
       language: 'rs',
       loc: result.loc,
+      testLoc: result.testLoc,
       exports: [],
       rawImports: result.rawImports.map((imp) => ({
         specifier: imp.specifier,
@@ -109,6 +126,12 @@ export function runRustParse(filePath: string, projectRoot: string): ParsedFile 
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;

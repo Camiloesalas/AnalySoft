@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { GraphNode } from '@analysoft/types';
 import { FRAMEWORK_STRATEGIES } from './detectors/framework-strategies';
+import { classifyNonWebNodes } from './detectors/generic-strategy';
 
 @Injectable()
 export class FrameworkDetectorService {
@@ -12,6 +13,9 @@ export class FrameworkDetectorService {
         strategy.check(pkgPath, nodes, detectedFrameworks);
       }
     }
+
+    // Additive fallback for CLIs, libraries, scripts, and multi-language crates
+    classifyNonWebNodes(nodes);
 
     for (const node of nodes) {
       if (node.frameworkRole === null) {

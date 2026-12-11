@@ -5,11 +5,18 @@ export * from './parser';
 export * from './resolver';
 export * from './multi-lang-parser';
 
-import { walkProject, findPackageScopes, resolvePackageScope, ParserOptions } from './walker';
+import {
+  walkProject,
+  walkTestFiles,
+  findPackageScopes,
+  resolvePackageScope,
+  isTestFilePath,
+  ParserOptions,
+} from './walker';
 import { loadGitignoreMatcher } from './gitignore';
 import { scanProjectFiles } from './project-files-scanner';
 import { ParsedFile } from './parser';
-import { parseFileByExtension, resolveTargetNode } from './multi-lang-parser';
+import { normalizeAbsPathKey, parseFileByExtension, resolveTargetNode } from './multi-lang-parser';
 import type { GraphNode, GraphEdge, ParseError, ProjectFileEntry } from '@analysoft/types';
 
 export interface ParseProjectResult {
@@ -50,11 +57,22 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
     language: pf.language,
     frameworkRole: null,
     loc: pf.loc,
+    ...(pf.testLoc && pf.testLoc > 0 ? { testLoc: pf.testLoc } : {}),
     exports: pf.exports,
     metrics: {
       fanIn: 0,
       fanOut: 0,
+      productionDependents: 0,
+      testDependents: 0,
       cyclomaticComplexity: pf.cyclomaticComplexity,
+      ...(pf.maxFunctionCC !== undefined ? { maxFunctionCC: pf.maxFunctionCC } : {}),
+      ...(pf.avgFunctionCC !== undefined ? { avgFunctionCC: pf.avgFunctionCC } : {}),
+      ...(pf.highComplexityFunctionsCount !== undefined
+        ? { highComplexityFunctionsCount: pf.highComplexityFunctionsCount }
+        : {}),
+      ...(pf.functionCount !== undefined ? { functionCount: pf.functionCount } : {}),
+      ...(pf.totalFileCC !== undefined ? { totalFileCC: pf.totalFileCC } : {}),
+      ...(pf.ccMeasurementMode !== undefined ? { ccMeasurementMode: pf.ccMeasurementMode } : {}),
       cycleLength: 1,
     },
     healthScore: 100,
@@ -67,8 +85,7 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
   const fileIdsSet = new Set<string>();
 
   for (let i = 0; i < parsedFiles.length; i++) {
-    const absNormalized = parsedFiles[i].absolutePath.replace(/\\/g, '/');
-    nodeIndexByAbsPath.set(absNormalized, nodes[i]);
+    nodeIndexByAbsPath.set(normalizeAbsPathKey(parsedFiles[i].absolutePath), nodes[i]);
     nodeIndexById.set(nodes[i].id, nodes[i]);
     fileIdsSet.add(nodes[i].id);
   }
@@ -79,6 +96,7 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
   for (let i = 0; i < parsedFiles.length; i++) {
     const pf = parsedFiles[i];
     const sourceNode = nodes[i];
+    const sourceIsTest = isTestFilePath(sourceNode.id);
 
     for (const rawImport of pf.rawImports) {
       const targetNode = resolveTargetNode(
@@ -90,7 +108,8 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
         nodeIndexById,
       );
 
-      if (!targetNode) continue;
+      if (!targetNode || targetNode.id === sourceNode.id) continue;
+
       const pairKey = `${sourceNode.id}->${targetNode.id}`;
       const existing = edgeByPair.get(pairKey);
       if (existing) {
@@ -109,8 +128,37 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
       };
       edgeByPair.set(pairKey, edge);
       edges.push(edge);
-      targetNode.metrics.fanIn++;
+
       sourceNode.metrics.fanOut++;
+      if (sourceIsTest) {
+        targetNode.metrics.testDependents = (targetNode.metrics.testDependents ?? 0) + 1;
+      } else {
+        targetNode.metrics.productionDependents = (targetNode.metrics.productionDependents ?? 0) + 1;
+        targetNode.metrics.fanIn = targetNode.metrics.productionDependents;
+      }
+    }
+  }
+
+  // Track testDependents from excluded test files without adding tests as production graph nodes
+  if (options.extendDefaults !== false) {
+    const testFiles = await walkTestFiles({ ...options, respectGitignore, gitignoreMatcher });
+    for (const testFilePath of testFiles) {
+      const testParsed = parseFileByExtension(testFilePath, options.projectRoot);
+      if (!testParsed) continue;
+      const seenTargets = new Set<string>();
+      for (const rawImport of testParsed.rawImports) {
+        const targetNode = resolveTargetNode(
+          rawImport,
+          testParsed,
+          options.projectRoot,
+          nodeIndexByAbsPath,
+          fileIdsSet,
+          nodeIndexById,
+        );
+        if (!targetNode || targetNode.id === testParsed.id || seenTargets.has(targetNode.id)) continue;
+        seenTargets.add(targetNode.id);
+        targetNode.metrics.testDependents = (targetNode.metrics.testDependents ?? 0) + 1;
+      }
     }
   }
 

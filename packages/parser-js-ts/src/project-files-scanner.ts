@@ -59,7 +59,7 @@ const ASSET_EXTENSIONS = new Set([
 ]);
 
 const TEST_PATH_RE =
-  /(?:^|\/)(?:__tests__|tests?|spec|e2e)\/|\.(?:test|spec|e2e-spec|stories)\.[^/]+$/i;
+  /(?:^|\/)(?:__tests__|tests?|spec|e2e|cypress|playwright)\/|\.(?:test|spec|e2e-spec|stories)\.[^/]+$|(?:_test\.go|_spec\.rb|_test\.rb|_test\.py|Test\.java|Tests\.java|Test\.kt|Spec\.kt|Test\.cs|Tests\.cs|Test\.php|Tests\.swift)$|(?:^|\/)(?:test_[^/]+\.py|conftest\.py)$/i;
 
 export function classifyProjectFile(relativePosixPath: string): ProjectFileKind {
   const normalized = relativePosixPath.replace(/\\/g, '/');

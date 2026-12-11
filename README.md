@@ -120,11 +120,11 @@ Every file starts at **`100`** and loses points strictly for measurable architec
 
 | Factor | Rule | Penalty |
 |---|---|---|
-| **Cyclomatic Complexity** | `effectiveCC × 1.5` *(UI & parser roles get a `0.6×` discount)* | Up to `-40 pts` |
+| **Max Function CC** | Healthy `<= 15` (`0 pts`), Risky `16–25`, Critical `> 25` *(UI & parser roles get `<= 20`; regex-only languages use proportional branch density)* | Up to `-40 pts` |
 | **Circular Dependency** | File participates in a dependency cycle (`cycleLength >= 2`) | `-15` to `-35 pts` |
-| **High Incoming Coupling** | `fanIn > 10` direct dependents (`(fanIn - 10) × 2`) | Up to `-20 pts` |
-| **God Object** | `LOC > 300` **and** `fanIn > 10` | `-15 pts` |
-| **Domain Instability** | `layer === 'domain'` **and** `fanIn > 15` | `-20 pts` |
+| **High Production Coupling** | `productionDependents > 10` unique production importers (`testDependents` tracked separately) | Up to `-20 pts` |
+| **God Object** | Production `LOC > 300` **and** `productionDependents > 10` *(inline Rust `#[cfg(test)]` excluded)* | `-15 pts` |
+| **Domain Instability** | `layer === 'domain'` **and** `productionDependents > 15` | `-20 pts` |
 
 - 🟢 **80 – 100 (`Healthy`):** Maintainable, cohesive, low blast radius.
 - 🟡 **50 – 79 (`Risky`):** Approaching refactor threshold; watch complexity or coupling.

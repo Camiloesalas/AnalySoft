@@ -19,6 +19,12 @@ export function runPhpParse(filePath: string, projectRoot: string): ParsedFile |
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -41,6 +47,12 @@ export function runJavaParse(filePath: string, projectRoot: string, ext: string)
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
@@ -63,6 +75,12 @@ export function runPythonParse(filePath: string, projectRoot: string): ParsedFil
         isDynamic: false,
       })),
       cyclomaticComplexity: result.cyclomaticComplexity,
+      maxFunctionCC: result.maxFunctionCC,
+      avgFunctionCC: result.avgFunctionCC,
+      highComplexityFunctionsCount: result.highComplexityFunctionsCount,
+      functionCount: result.functionCount,
+      totalFileCC: result.totalFileCC,
+      ccMeasurementMode: result.ccMeasurementMode,
     };
   } catch {
     return null;
