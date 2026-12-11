@@ -1,12 +1,9 @@
 
 <div align="center">
 
-# 🧠 AnalySoft
-
-### **Suite Todo-en-Uno, 100% Local, de Análisis de Arquitectura y Binarios**
-
-**Mapea tu código · Traza el radio de impacto · Recibe recomendaciones exactas · Exporta PlantUML · Audita ejecutables de escritorio**  
-*Sin subir código a la nube · Sin cuentas · Sin telemetría · Corre estrictamente en `127.0.0.1`*
+<p align="center">
+  <img src="./assets/analysoft-banner-es.svg" alt="AnalySoft — Inteligencia de arquitectura de software 100% local" width="100%" />
+</p>
 
 [![CI](https://github.com/Camiloesalas/AnalySoft/actions/workflows/ci.yml/badge.svg)](https://github.com/Camiloesalas/AnalySoft/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6366f1.svg)](LICENSE)

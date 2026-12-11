@@ -1,0 +1,312 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="680" viewBox="0 0 1280 680" fill="none" role="img" aria-label="AnalySoft — Local-first software architecture intelligence">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1280" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070912"/>
+      <stop offset="55%" stop-color="#0a0e1a"/>
+      <stop offset="100%" stop-color="#070810"/>
+    </linearGradient>
+    <radialGradient id="glowLeft" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(210 250) rotate(25) scale(460 320)">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#7c3aed" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#070912" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1040 160) rotate(130) scale(420 260)">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.10"/>
+      <stop offset="65%" stop-color="#6366f1" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#070912" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="logoGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="accentText" x1="0" y1="0" x2="340" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8"/>
+      <stop offset="55%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="colFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0c101d" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#0c101d" stop-opacity="0.96"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="1" y="1" width="1278" height="678" rx="18" fill="url(#bgGrad)" stroke="#1e2438" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1278" height="678" rx="18" fill="url(#glowLeft)"/>
+  <rect x="1" y="1" width="1278" height="678" rx="18" fill="url(#glowRight)"/>
+
+  <!-- Subtle dot grid texture -->
+  <g opacity="0.08" fill="#94a3b8">
+    <circle cx="56" cy="112" r="1"/><circle cx="88" cy="112" r="1"/><circle cx="120" cy="112" r="1"/><circle cx="152" cy="112" r="1"/>
+    <circle cx="56" cy="144" r="1"/><circle cx="88" cy="144" r="1"/><circle cx="120" cy="144" r="1"/><circle cx="152" cy="144" r="1"/>
+  </g>
+
+  <!-- Top Header Bar -->
+  <g transform="translate(48, 28)">
+    <rect x="0" y="0" width="34" height="34" rx="9" fill="url(#logoGrad)"/>
+    <rect x="8" y="8" width="18" height="18" rx="3.5" stroke="#ffffff" stroke-width="1.8" fill="none"/>
+    <line x1="15" y1="8" x2="15" y2="26" stroke="#ffffff" stroke-width="1.6"/>
+    <line x1="8" y1="15" x2="26" y2="15" stroke="#ffffff" stroke-width="1.6"/>
+
+    <text x="46" y="22" class="sans" font-size="16" font-weight="700" fill="#f8fafc">AnalySoft</text>
+    <text x="132" y="22" class="mono" font-size="13" fill="#475569">/</text>
+    <text x="148" y="22" class="mono" font-size="13" fill="#94a3b8">Camiloesalas/AnalySoft</text>
+  </g>
+
+  <!-- Top Right Version Pill -->
+  <g transform="translate(1038, 30)">
+    <rect x="0" y="0" width="194" height="30" rx="15" fill="#101526" stroke="#252e4a" stroke-width="1"/>
+    <circle cx="16" cy="15" r="3.5" fill="#10b981"/>
+    <text x="28" y="19" class="mono" font-size="11.5" font-weight="600" fill="#a5b4fc">v0.1.0</text>
+    <text x="76" y="19" class="mono" font-size="11.5" fill="#475569">·</text>
+    <text x="88" y="19" class="mono" font-size="11.5" fill="#cbd5e1">Local-First</text>
+  </g>
+
+  <!-- Header Divider -->
+  <line x1="48" y1="82" x2="1232" y2="82" stroke="#181e30" stroke-width="1"/>
+
+  <!-- Left Hero Column -->
+  <g transform="translate(48, 126)">
+    <!-- Eyebrow -->
+    <line x1="0" y1="-4" x2="22" y2="-4" stroke="#818cf8" stroke-width="1.5"/>
+    <text x="32" y="0" class="mono" font-size="11.5" font-weight="600" letter-spacing="1.8" fill="#818cf8">LOCAL-FIRST · ZERO TELEMETRY</text>
+
+    <!-- Headline -->
+    <text x="0" y="66" class="sans" font-size="50" font-weight="800" letter-spacing="-1.4" fill="#f8fafc">Architecture</text>
+    <text x="0" y="122" class="sans" font-size="50" font-weight="800" letter-spacing="-1.4" fill="url(#accentText)">intelligence,</text>
+    <text x="0" y="178" class="sans" font-size="50" font-weight="800" letter-spacing="-1.4" fill="#f8fafc">100% local.</text>
+
+    <!-- Subtitle -->
+    <text x="0" y="224" class="sans" font-size="15.5" fill="#94a3b8">Dependency graphs, Neural impact map, Health Advisor,</text>
+    <text x="0" y="248" class="sans" font-size="15.5" fill="#94a3b8">offline UML/PlantUML, and safe binary auditing — <tspan fill="#f8fafc" font-weight="700">all in one.</tspan></text>
+
+    <!-- Supports Label -->
+    <text x="0" y="302" class="mono" font-size="10.5" font-weight="600" letter-spacing="1.6" fill="#64748b">SUPPORTS</text>
+
+    <!-- Chips Row 1 -->
+    <g transform="translate(0, 318)">
+      <rect x="0" y="0" width="102" height="30" rx="7" fill="#181a38" stroke="#6366f1" stroke-width="1"/>
+      <text x="51" y="19.5" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#c7d2fe">TypeScript</text>
+
+      <rect x="110" y="0" width="84" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="152" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">C# / .NET</text>
+
+      <rect x="202" y="0" width="68" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="236" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Python</text>
+
+      <rect x="278" y="0" width="44" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="300" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Go</text>
+
+      <rect x="330" y="0" width="100" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="380" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Java / Kt</text>
+    </g>
+
+    <!-- Chips Row 2 -->
+    <g transform="translate(0, 356)">
+      <rect x="0" y="0" width="52" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="26" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">PHP</text>
+
+      <rect x="60" y="0" width="58" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="89" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Rust</text>
+
+      <rect x="126" y="0" width="58" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="155" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Ruby</text>
+
+      <rect x="192" y="0" width="62" height="30" rx="7" fill="#0f1424" stroke="#222a42" stroke-width="1"/>
+      <text x="223" y="19.5" text-anchor="middle" class="mono" font-size="11.5" fill="#cbd5e1">Swift</text>
+
+      <rect x="262" y="0" width="150" height="30" rx="7" fill="#101f26" stroke="#1e4050" stroke-width="1"/>
+      <text x="337" y="19.5" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#7dd3fc">.exe · .dll · .asar</text>
+    </g>
+  </g>
+
+  <!-- Right Panel Column 1: VIEWS & MODULES (8) -->
+  <g transform="translate(524, 110)">
+    <rect x="0" y="0" width="224" height="474" rx="12" fill="#0c101d" stroke="#1d243b" stroke-width="1"/>
+    <circle cx="20" cy="28" r="3" fill="#818cf8"/>
+    <text x="32" y="32" class="mono" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#e2e8f0">MODULES</text>
+    <text x="206" y="33" text-anchor="end" class="mono" font-size="17" font-weight="700" fill="#818cf8">8</text>
+    <line x1="14" y1="48" x2="210" y2="48" stroke="#192036" stroke-width="1"/>
+
+    <!-- Highlighted Item 1 -->
+    <g transform="translate(14, 62)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#191c3a" stroke="#6366f1" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2.5" fill="#818cf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" font-weight="600" fill="#e0e7ff">neural-impact-map</text>
+    </g>
+    <!-- Item 2 -->
+    <g transform="translate(14, 104)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#6366f1"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">architecture-map</text>
+    </g>
+    <!-- Item 3 -->
+    <g transform="translate(14, 146)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#6366f1"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">dependency-graph</text>
+    </g>
+    <!-- Item 4 -->
+    <g transform="translate(14, 188)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#10b981"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">health-advisor</text>
+    </g>
+    <!-- Item 5 -->
+    <g transform="translate(14, 230)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">offline-uml-puml</text>
+    </g>
+    <!-- Item 6 -->
+    <g transform="translate(14, 272)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">binary-pe-auditor</text>
+    </g>
+    <!-- Item 7 -->
+    <g transform="translate(14, 314)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">ide-file-explorer</text>
+    </g>
+    <!-- Item 8 -->
+    <g transform="translate(14, 356)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">zip-quarantine</text>
+    </g>
+
+    <rect x="2" y="340" width="220" height="94" fill="url(#colFade)"/>
+    <text x="112" y="454" text-anchor="middle" class="mono" font-size="11" fill="#64748b">100% offline engine</text>
+  </g>
+
+  <!-- Right Panel Column 2: PARSERS (9) -->
+  <g transform="translate(766, 110)">
+    <rect x="0" y="0" width="224" height="474" rx="12" fill="#0c101d" stroke="#1d243b" stroke-width="1"/>
+    <circle cx="20" cy="28" r="3" fill="#a855f7"/>
+    <text x="32" y="32" class="mono" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#e2e8f0">PARSERS</text>
+    <text x="206" y="33" text-anchor="end" class="mono" font-size="17" font-weight="700" fill="#c084fc">9</text>
+    <line x1="14" y1="48" x2="210" y2="48" stroke="#192036" stroke-width="1"/>
+
+    <g transform="translate(14, 62)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#211638" stroke="#9333ea" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2.5" fill="#c084fc"/>
+      <text x="24" y="21" class="mono" font-size="11.5" font-weight="600" fill="#f3e8ff">parser-js-ts</text>
+    </g>
+    <g transform="translate(14, 104)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">parser-csharp</text>
+    </g>
+    <g transform="translate(14, 146)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">parser-python</text>
+    </g>
+    <g transform="translate(14, 188)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">parser-go</text>
+    </g>
+    <g transform="translate(14, 230)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">parser-java-kt</text>
+    </g>
+    <g transform="translate(14, 272)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#a855f7"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">parser-php</text>
+    </g>
+    <g transform="translate(14, 314)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">parser-rust</text>
+    </g>
+    <g transform="translate(14, 356)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">parser-ruby</text>
+    </g>
+
+    <rect x="2" y="340" width="220" height="94" fill="url(#colFade)"/>
+    <text x="112" y="454" text-anchor="middle" class="mono" font-size="11" fill="#64748b">+ 1 more (swift)</text>
+  </g>
+
+  <!-- Right Panel Column 3: DETECTORS (11) -->
+  <g transform="translate(1008, 110)">
+    <rect x="0" y="0" width="224" height="474" rx="12" fill="#0c101d" stroke="#1d243b" stroke-width="1"/>
+    <circle cx="20" cy="28" r="3" fill="#38bdf8"/>
+    <text x="32" y="32" class="mono" font-size="11.5" font-weight="700" letter-spacing="1.2" fill="#e2e8f0">DETECTORS</text>
+    <text x="206" y="33" text-anchor="end" class="mono" font-size="17" font-weight="700" fill="#38bdf8">11</text>
+    <line x1="14" y1="48" x2="210" y2="48" stroke="#192036" stroke-width="1"/>
+
+    <g transform="translate(14, 62)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#102233" stroke="#0ea5e9" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2.5" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" font-weight="600" fill="#e0f2fe">detector-nextjs</text>
+    </g>
+    <g transform="translate(14, 104)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">detector-nestjs</text>
+    </g>
+    <g transform="translate(14, 146)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">detector-csharp</text>
+    </g>
+    <g transform="translate(14, 188)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">detector-django</text>
+    </g>
+    <g transform="translate(14, 230)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">detector-laravel</text>
+    </g>
+    <g transform="translate(14, 272)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#38bdf8"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#cbd5e1">detector-spring</text>
+    </g>
+    <g transform="translate(14, 314)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">detector-go</text>
+    </g>
+    <g transform="translate(14, 356)">
+      <rect x="0" y="0" width="196" height="34" rx="7" fill="#111627" stroke="#1c2338" stroke-width="1"/>
+      <circle cx="14" cy="17" r="2" fill="#64748b"/>
+      <text x="24" y="21" class="mono" font-size="11.5" fill="#94a3b8">detector-rust</text>
+    </g>
+
+    <rect x="2" y="340" width="220" height="94" fill="url(#colFade)"/>
+    <text x="112" y="454" text-anchor="middle" class="mono" font-size="11" fill="#64748b">+ 3 more (rails, rn, swift)</text>
+  </g>
+
+  <!-- Footer Divider -->
+  <line x1="48" y1="606" x2="1232" y2="606" stroke="#181e30" stroke-width="1"/>
+
+  <!-- Bottom Metrics Bar -->
+  <g transform="translate(48, 648)">
+    <text x="0" y="0" class="mono" font-size="20" font-weight="700" fill="#f8fafc">24</text>
+    <text x="34" y="0" class="mono" font-size="11" letter-spacing="1" fill="#64748b">PACKAGES</text>
+
+    <text x="128" y="0" class="mono" font-size="20" font-weight="700" fill="#f8fafc">12</text>
+    <text x="162" y="0" class="mono" font-size="11" letter-spacing="1" fill="#64748b">LANGUAGES</text>
+
+    <text x="264" y="0" class="mono" font-size="20" font-weight="700" fill="#f8fafc">11</text>
+    <text x="298" y="0" class="mono" font-size="11" letter-spacing="1" fill="#64748b">FRAMEWORKS</text>
+
+    <text x="410" y="0" class="mono" font-size="20" font-weight="700" fill="#10b981">MIT</text>
+
+    <text x="1184" y="0" text-anchor="end" class="mono" font-size="11.5" letter-spacing="0.8" fill="#64748b">RUN: <tspan fill="#cbd5e1" font-weight="600">PNPM START</tspan> · <tspan fill="#818cf8">ZERO CLOUD</tspan></text>
+  </g>
+</svg>

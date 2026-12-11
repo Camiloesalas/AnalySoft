@@ -1,11 +1,8 @@
 <div align="center">
 
-# 🧠 AnalySoft
-
-### **All-in-One, 100% Local Software Architecture & Binary Analysis Workbench**
-
-**Map your codebase · Trace blast radius · Get exact refactoring advice · Export PlantUML · Audit desktop executables**  
-*Zero cloud uploads · Zero accounts · Zero telemetry · Runs strictly on `127.0.0.1`*
+<p align="center">
+  <img src="./assets/analysoft-banner.svg" alt="AnalySoft — Local-first software architecture intelligence" width="100%" />
+</p>
 
 [![CI](https://github.com/Camiloesalas/AnalySoft/actions/workflows/ci.yml/badge.svg)](https://github.com/Camiloesalas/AnalySoft/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6366f1.svg)](LICENSE)
