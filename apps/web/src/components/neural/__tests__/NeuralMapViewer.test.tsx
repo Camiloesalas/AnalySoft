@@ -78,6 +78,8 @@ function createMockContext(): CanvasRenderingContext2D {
     scale: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
     quadraticCurveTo: vi.fn(),
     stroke: vi.fn(),
     fill: vi.fn(),
@@ -216,6 +218,28 @@ describe('NeuralMapViewer', () => {
 
     // Pointer leave clears hover cleanly
     fireEvent.pointerLeave(canvas);
+  });
+
+  it('displays journey breadcrumbs and lets users hop directly to upstream/downstream neighbors', () => {
+    const onSelectNode = vi.fn();
+    render(
+      <NeuralMapViewer
+        graph={sampleGraph}
+        selectedNodeId="apps/api/src/service.ts"
+        onSelectNode={onSelectNode}
+        isActive={true}
+      />,
+    );
+
+    expect(screen.getByTestId('neural-journey-bar')).toBeTruthy();
+    expect(screen.getByText(/Quienes la usan \(1\)/)).toBeTruthy();
+    expect(screen.getByText(/A quienes llama \(1\)/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /repo\.ts →/ }));
+    expect(onSelectNode).toHaveBeenCalledWith(sampleGraph.nodes[2]);
+
+    fireEvent.click(screen.getByRole('button', { name: /← page\.tsx/ }));
+    expect(onSelectNode).toHaveBeenCalledWith(sampleGraph.nodes[0]);
   });
 });
 

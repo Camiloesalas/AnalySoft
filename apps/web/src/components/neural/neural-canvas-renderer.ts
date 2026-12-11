@@ -4,7 +4,7 @@ import type {
   NeuralLayoutMode,
 } from '@analysoft/core';
 import type { CameraState } from './neural-camera';
-import { drawLayerBackdrops, drawNeurons } from './neural-neuron-renderer';
+import { drawJourneyBackdrops, drawLayerBackdrops, drawNeurons } from './neural-neuron-renderer';
 import { drawActionPotentialPulses, drawSynapses } from './neural-synapse-renderer';
 import { NEURAL_CANVAS_BG, type NeuralColorMode } from './neural-theme';
 
@@ -22,6 +22,7 @@ export interface RenderSceneParams {
   propagation: ImpactPropagationResult | null;
   pulsePhaseSec: number;
   pulsesEnabled: boolean;
+  trailIds?: readonly string[];
 }
 
 export function renderNeuralScene(params: RenderSceneParams): void {
@@ -39,6 +40,7 @@ export function renderNeuralScene(params: RenderSceneParams): void {
     propagation,
     pulsePhaseSec,
     pulsesEnabled,
+    trailIds = [],
   } = params;
 
   const scale = Math.min(2, Math.max(1, dpr));
@@ -54,9 +56,11 @@ export function renderNeuralScene(params: RenderSceneParams): void {
 
   if (layoutMode === 'layered' && model.neurons.length > 0) {
     drawLayerBackdrops(ctx, model, camera);
+  } else if (layoutMode === 'journey' && model.neurons.length > 0) {
+    drawJourneyBackdrops(ctx, model, camera, hasActiveSelection);
   }
 
-  const controlPoints = drawSynapses(ctx, model, propagation, hasActiveSelection);
+  const controlPoints = drawSynapses(ctx, model, propagation, hasActiveSelection, trailIds);
 
   if (pulsesEnabled && propagation && propagation.activeEdges.length > 0) {
     drawActionPotentialPulses(ctx, model, propagation, controlPoints, pulsePhaseSec);
@@ -70,6 +74,7 @@ export function renderNeuralScene(params: RenderSceneParams): void {
     hasActiveSelection ? selectedNodeId : null,
     hoveredNodeId,
     propagation,
+    trailIds,
   );
   ctx.restore();
 }

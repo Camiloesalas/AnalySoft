@@ -33,6 +33,8 @@ interface NeuralOverlayProps {
   onColorModeChange: (mode: NeuralColorMode) => void;
   pulsesEnabled: boolean;
   onTogglePulses: () => void;
+  autoFollow: boolean;
+  onToggleAutoFollow: () => void;
   filterTier: FilterTier;
   onFilterTierChange: (tier: FilterTier) => void;
   propagation: ImpactPropagationResult | null;
@@ -53,6 +55,8 @@ export function NeuralOverlay({
   onColorModeChange,
   pulsesEnabled,
   onTogglePulses,
+  autoFollow,
+  onToggleAutoFollow,
   filterTier,
   onFilterTierChange,
   propagation,
@@ -76,6 +80,15 @@ export function NeuralOverlay({
         </div>
 
         <div className="glass rounded-lg flex text-xs overflow-hidden border border-indigo-500/20">
+          <button
+            type="button"
+            onClick={() => onLayoutModeChange('journey')}
+            className={`px-2.5 py-1.5 font-medium transition-colors ${
+              layoutMode === 'journey' ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            🧭 Ruta
+          </button>
           <button
             type="button"
             onClick={() => onLayoutModeChange('layered')}
@@ -148,6 +161,19 @@ export function NeuralOverlay({
           }`}
         >
           ⚡ Pulsos
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleAutoFollow}
+          title="Volar automáticamente hacia la neurona seleccionada"
+          className={`glass rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors ${
+            autoFollow
+              ? 'border-purple-500/40 text-purple-200 bg-purple-500/15'
+              : 'border-indigo-500/20 text-gray-400 hover:text-gray-200'
+          }`}
+        >
+          🎯 Seguir
         </button>
 
         <select

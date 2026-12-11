@@ -45,6 +45,34 @@ function evalQuadraticBezier(
   };
 }
 
+function drawArrowhead(
+  ctx: CanvasRenderingContext2D,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  targetRadius: number,
+  color: string,
+  alpha: number,
+): void {
+  if (typeof ctx.lineTo !== 'function') return;
+  const angle = Math.atan2(toY - fromY, toX - fromX);
+  const tipX = toX - Math.cos(angle) * (targetRadius + 4);
+  const tipY = toY - Math.sin(angle) * (targetRadius + 4);
+  const size = 7;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(tipX - size * Math.cos(angle - 0.45), tipY - size * Math.sin(angle - 0.45));
+  ctx.lineTo(tipX - size * Math.cos(angle + 0.45), tipY - size * Math.sin(angle + 0.45));
+  if (typeof ctx.closePath === 'function') ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function indexActiveEdges(propagation: ImpactPropagationResult | null): Map<string, PropagationEdge> {
   const activeMap = new Map<string, PropagationEdge>();
   if (!propagation) return activeMap;
@@ -57,14 +85,25 @@ function indexActiveEdges(propagation: ImpactPropagationResult | null): Map<stri
   return activeMap;
 }
 
+function buildTrailPairs(trailIds: readonly string[]): Set<string> {
+  const pairs = new Set<string>();
+  for (let i = 0; i < trailIds.length - 1; i++) {
+    pairs.add(`${trailIds[i]}->${trailIds[i + 1]}`);
+    pairs.add(`${trailIds[i + 1]}->${trailIds[i]}`);
+  }
+  return pairs;
+}
+
 export function drawSynapses(
   ctx: CanvasRenderingContext2D,
   model: NeuralGraphModel,
   propagation: ImpactPropagationResult | null,
   hasSelection: boolean,
+  trailIds: readonly string[] = [],
 ): Map<string, ControlPoint> {
   const edgeSet = new Set(model.synapses.map((s) => s.id));
   const activeMap = indexActiveEdges(propagation);
+  const trailPairs = buildTrailPairs(trailIds);
   const controlPoints = new Map<string, ControlPoint>();
 
   for (const synapse of model.synapses) {
@@ -77,7 +116,8 @@ export function drawSynapses(
     controlPoints.set(synapse.id, cp);
 
     const active = activeMap.get(synapse.id);
-    const isDimmed = hasSelection && !active;
+    const onTrail = trailPairs.has(synapse.id);
+    const isDimmed = hasSelection && !active && !onTrail;
 
     ctx.save();
     ctx.beginPath();
@@ -85,25 +125,46 @@ export function drawSynapses(
     ctx.quadraticCurveTo(cp.cx, cp.cy, tgtPos.x, tgtPos.y);
     if (synapse.isCircular) ctx.setLineDash([6, 4]);
 
-    if (active) {
-      ctx.strokeStyle =
+    let strokeColor = '#6366f1';
+    let strokeAlpha = isDimmed ? 0.06 : 0.16 + synapse.normalizedWeight * 0.28;
+
+    if (onTrail && !active) {
+      strokeColor = '#e879f9';
+      strokeAlpha = 0.72;
+      ctx.lineWidth = 2.4;
+    } else if (active) {
+      strokeColor =
         active.direction === 'downstream'
           ? PROPAGATION_COLORS.downstream
           : PROPAGATION_COLORS.upstream;
-      ctx.globalAlpha = 0.35 + 0.65 * active.signalStrength;
-      ctx.lineWidth = 1.4 + synapse.normalizedWeight * 3.0;
+      strokeAlpha = 0.4 + 0.6 * active.signalStrength;
+      ctx.lineWidth = 1.6 + synapse.normalizedWeight * 3.0;
     } else if (synapse.isCircular) {
-      ctx.strokeStyle = PROPAGATION_COLORS.circular;
-      ctx.globalAlpha = isDimmed ? 0.1 : 0.65;
+      strokeColor = PROPAGATION_COLORS.circular;
+      strokeAlpha = isDimmed ? 0.08 : 0.65;
       ctx.lineWidth = 1.2 + synapse.normalizedWeight * 2.2;
     } else {
-      ctx.strokeStyle = '#6366f1';
-      ctx.globalAlpha = isDimmed ? 0.07 : 0.16 + synapse.normalizedWeight * 0.28;
       ctx.lineWidth = 0.8 + synapse.normalizedWeight * 2.4;
     }
 
+    ctx.strokeStyle = strokeColor;
+    ctx.globalAlpha = strokeAlpha;
     ctx.stroke();
     ctx.restore();
+
+    if (active || onTrail) {
+      const tgtNeuron = model.neuronMap.get(synapse.target);
+      drawArrowhead(
+        ctx,
+        cp.cx,
+        cp.cy,
+        tgtPos.x,
+        tgtPos.y,
+        tgtNeuron?.radius ?? 10,
+        strokeColor,
+        Math.min(0.95, strokeAlpha + 0.15),
+      );
+    }
   }
 
   return controlPoints;
@@ -145,4 +206,3 @@ export function drawActionPotentialPulses(
     ctx.restore();
   }
 }
-

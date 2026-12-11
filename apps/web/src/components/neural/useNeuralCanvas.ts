@@ -7,7 +7,13 @@ import type {
   NeuralLayoutMode,
 } from '@analysoft/core';
 import type { GraphNode } from '@analysoft/types';
-import { fitBoundsCamera, type CameraState } from './neural-camera';
+import {
+  fitBoundsCamera,
+  focusNeighborhoodCamera,
+  focusNeuronCamera,
+  lerpCamera,
+  type CameraState,
+} from './neural-camera';
 import { renderNeuralScene } from './neural-canvas-renderer';
 import type { NeuralColorMode } from './neural-theme';
 import { useNeuralPointer } from './useNeuralPointer';
@@ -21,8 +27,12 @@ interface UseNeuralCanvasParams {
   propagation: ImpactPropagationResult | null;
   pulsesEnabled: boolean;
   isActive: boolean;
+  trailIds: readonly string[];
+  autoFollow: boolean;
   onSelectNode: (node: GraphNode | null) => void;
 }
+
+const CAMERA_FLY_MS = 320;
 
 export function useNeuralCanvas(params: UseNeuralCanvasParams) {
   const {
@@ -33,6 +43,8 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
     propagation,
     pulsesEnabled,
     isActive,
+    trailIds,
+    autoFollow,
     onSelectNode,
   } = params;
 
@@ -42,7 +54,9 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
   const sizeRef = useRef({ width: 0, height: 0 });
   const hoveredIdRef = useRef<string | null>(null);
   const pulsePhaseRef = useRef(0);
-  const lastFittedModelRef = useRef<NeuralGraphModel | null>(null);
+  const lastFittedLayoutRef = useRef<string | null>(null);
+  const lastFocusedNodeRef = useRef<string | null>(null);
+  const flyRafRef = useRef<number | null>(null);
   const renderParamsRef = useRef({
     model,
     layoutMode,
@@ -50,6 +64,7 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
     selectedNodeId,
     propagation,
     pulsesEnabled,
+    trailIds,
   });
 
   useEffect(() => {
@@ -60,8 +75,16 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
       selectedNodeId,
       propagation,
       pulsesEnabled,
+      trailIds,
     };
-  }, [model, layoutMode, colorMode, selectedNodeId, propagation, pulsesEnabled]);
+  }, [model, layoutMode, colorMode, selectedNodeId, propagation, pulsesEnabled, trailIds]);
+
+  const cancelFly = useCallback(() => {
+    if (flyRafRef.current !== null) {
+      window.cancelAnimationFrame(flyRafRef.current);
+      flyRafRef.current = null;
+    }
+  }, []);
 
   const drawFrame = useCallback((phaseSec = pulsePhaseRef.current) => {
     const canvas = canvasRef.current;
@@ -87,16 +110,66 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
       propagation: cur.propagation,
       pulsePhaseSec: phaseSec,
       pulsesEnabled: cur.pulsesEnabled,
+      trailIds: cur.trailIds,
     });
   }, []);
 
+  const animateCameraTo = useCallback(
+    (target: CameraState) => {
+      cancelFly();
+      const from = { ...cameraRef.current };
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - startTime) / CAMERA_FLY_MS);
+        cameraRef.current = lerpCamera(from, target, progress);
+        drawFrame(pulsePhaseRef.current);
+        if (progress < 1) {
+          flyRafRef.current = window.requestAnimationFrame(step);
+        } else {
+          flyRafRef.current = null;
+        }
+      };
+
+      flyRafRef.current = window.requestAnimationFrame(step);
+    },
+    [cancelFly, drawFrame],
+  );
+
   const fitView = useCallback(() => {
+    cancelFly();
     const { width, height } = sizeRef.current;
     if (width <= 0 || height <= 0) return;
     cameraRef.current = fitBoundsCamera(renderParamsRef.current.model.bounds, width, height);
-    lastFittedModelRef.current = renderParamsRef.current.model;
     drawFrame(pulsePhaseRef.current);
-  }, [drawFrame]);
+  }, [cancelFly, drawFrame]);
+
+  const flyToNode = useCallback(
+    (nodeId: string) => {
+      const { width, height } = sizeRef.current;
+      if (width <= 0 || height <= 0) return;
+      const cur = renderParamsRef.current;
+      const pos = cur.model.positions.get(nodeId);
+      if (!pos) return;
+
+      if (cur.layoutMode === 'journey') {
+        const neighborIds = new Set<string>([nodeId]);
+        for (const s of cur.model.synapses) {
+          if (s.source === nodeId) neighborIds.add(s.target);
+          if (s.target === nodeId) neighborIds.add(s.source);
+        }
+        const target =
+          focusNeighborhoodCamera(cur.model.positions, neighborIds, width, height, 115) ??
+          focusNeuronCamera(pos, width, height, cameraRef.current.zoom);
+        animateCameraTo(target);
+        return;
+      }
+
+      const target = focusNeuronCamera(pos, width, height, cameraRef.current.zoom);
+      animateCameraTo(target);
+    },
+    [animateCameraTo],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -119,7 +192,7 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
 
       if (isInitial) {
         cameraRef.current = fitBoundsCamera(renderParamsRef.current.model.bounds, width, height);
-        lastFittedModelRef.current = renderParamsRef.current.model;
+        lastFittedLayoutRef.current = `${renderParamsRef.current.layoutMode}:${renderParamsRef.current.model.neurons.length}`;
       }
       drawFrame(pulsePhaseRef.current);
     };
@@ -127,16 +200,56 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
     syncSize();
     const observer = new ResizeObserver(syncSize);
     observer.observe(container);
-    return () => observer.disconnect();
-  }, [drawFrame]);
+    return () => {
+      observer.disconnect();
+      cancelFly();
+    };
+  }, [drawFrame, cancelFly]);
 
   useEffect(() => {
-    if (isActive && lastFittedModelRef.current !== model) {
-      fitView();
-    } else if (isActive) {
-      drawFrame(pulsePhaseRef.current);
+    if (!isActive) {
+      cancelFly();
+      return;
     }
-  }, [model, isActive, fitView, drawFrame, colorMode, selectedNodeId, propagation, pulsesEnabled]);
+
+    const layoutKey = `${layoutMode}:${model.neurons.length}`;
+    if (lastFittedLayoutRef.current !== layoutKey) {
+      lastFittedLayoutRef.current = layoutKey;
+      if (selectedNodeId && autoFollow && model.positions.has(selectedNodeId)) {
+        lastFocusedNodeRef.current = selectedNodeId;
+        flyToNode(selectedNodeId);
+      } else {
+        fitView();
+      }
+      return;
+    }
+
+    if (selectedNodeId && autoFollow && selectedNodeId !== lastFocusedNodeRef.current) {
+      lastFocusedNodeRef.current = selectedNodeId;
+      flyToNode(selectedNodeId);
+      return;
+    }
+
+    if (!selectedNodeId) {
+      lastFocusedNodeRef.current = null;
+    }
+
+    drawFrame(pulsePhaseRef.current);
+  }, [
+    model,
+    layoutMode,
+    isActive,
+    autoFollow,
+    selectedNodeId,
+    colorMode,
+    propagation,
+    pulsesEnabled,
+    trailIds,
+    fitView,
+    flyToNode,
+    drawFrame,
+    cancelFly,
+  ]);
 
   useNeuralPulses({
     isActive,
@@ -156,5 +269,25 @@ export function useNeuralCanvas(params: UseNeuralCanvasParams) {
     onSelectNode,
   });
 
-  return { containerRef, canvasRef, tooltip, fitView, handleZoomButton, canvasHandlers };
+  const wrappedHandlers = {
+    ...canvasHandlers,
+    onPointerDown: (e: React.PointerEvent<HTMLCanvasElement>) => {
+      cancelFly();
+      canvasHandlers.onPointerDown(e);
+    },
+    onWheel: (e: React.WheelEvent<HTMLCanvasElement>) => {
+      cancelFly();
+      canvasHandlers.onWheel(e);
+    },
+  };
+
+  return {
+    containerRef,
+    canvasRef,
+    tooltip,
+    fitView,
+    flyToNode,
+    handleZoomButton,
+    canvasHandlers: wrappedHandlers,
+  };
 }

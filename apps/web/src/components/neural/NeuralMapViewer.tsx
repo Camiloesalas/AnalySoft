@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildNeuralGraphModel,
   propagateImpact,
@@ -9,6 +9,7 @@ import {
 } from '@analysoft/core';
 import type { GraphNode, ProjectGraph } from '@analysoft/types';
 import { useNodeFilter } from '@/hooks/useNodeFilter';
+import { NeuralJourneyBar } from './NeuralJourneyBar';
 import { NeuralOverlay } from './NeuralOverlay';
 import type { NeuralColorMode } from './neural-theme';
 import { useNeuralCanvas } from './useNeuralCanvas';
@@ -20,16 +21,23 @@ interface NeuralMapViewerProps {
   isActive: boolean;
 }
 
+interface JourneyHistoryState {
+  entries: string[];
+  index: number;
+}
+
 export function NeuralMapViewer({
   graph,
   selectedNodeId,
   onSelectNode,
   isActive,
 }: NeuralMapViewerProps) {
-  const [layoutMode, setLayoutMode] = useState<NeuralLayoutMode>('layered');
+  const [layoutMode, setLayoutMode] = useState<NeuralLayoutMode>('journey');
   const [direction, setDirection] = useState<SynapseDirection>('both');
   const [colorMode, setColorMode] = useState<NeuralColorMode>('health');
   const [pulsesEnabled, setPulsesEnabled] = useState(true);
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [history, setHistory] = useState<JourneyHistoryState>({ entries: [], index: -1 });
 
   const { filterTier, setFilterTier, applyFilter } = useNodeFilter();
 
@@ -43,8 +51,12 @@ export function NeuralMapViewer({
   }, [graph, applyFilter]);
 
   const model = useMemo(
-    () => buildNeuralGraphModel(filteredGraph, { layoutMode }),
-    [filteredGraph, layoutMode],
+    () =>
+      buildNeuralGraphModel(filteredGraph, {
+        layoutMode,
+        focusNodeId: layoutMode === 'journey' ? selectedNodeId : null,
+      }),
+    [filteredGraph, layoutMode, selectedNodeId],
   );
 
   const propagation = useMemo(() => {
@@ -52,7 +64,71 @@ export function NeuralMapViewer({
     return propagateImpact(selectedNodeId, model.neurons, model.synapses, { direction });
   }, [selectedNodeId, model.neurons, model.synapses, direction]);
 
-  const { containerRef, canvasRef, tooltip, fitView, handleZoomButton, canvasHandlers } =
+  // Keep breadcrumb trail synchronized with external or internal node selection
+  const { activeTrail, activeIndex } = useMemo(() => {
+    if (!selectedNodeId || !model.neuronMap.has(selectedNodeId)) {
+      return { activeTrail: [] as string[], activeIndex: -1 };
+    }
+    const validEntries = history.entries.filter((id) => model.neuronMap.has(id));
+    const clampedIdx = Math.min(history.index, validEntries.length - 1);
+    if (clampedIdx >= 0 && validEntries[clampedIdx] === selectedNodeId) {
+      return { activeTrail: validEntries, activeIndex: clampedIdx };
+    }
+    const base = clampedIdx >= 0 ? validEntries.slice(0, clampedIdx + 1) : [];
+    const merged = [...base, selectedNodeId].slice(-12);
+    return { activeTrail: merged, activeIndex: merged.length - 1 };
+  }, [selectedNodeId, history, model.neuronMap]);
+
+  const handleSelectWithJourney = useCallback(
+    (node: GraphNode | null) => {
+      if (!node) {
+        setHistory({ entries: [], index: -1 });
+        onSelectNode(null);
+        return;
+      }
+      setHistory((prev) => {
+        const prefix = prev.index >= 0 ? prev.entries.slice(0, prev.index + 1) : [];
+        if (prefix[prefix.length - 1] === node.id) return prev;
+        const nextEntries = [...prefix, node.id].slice(-12);
+        return { entries: nextEntries, index: nextEntries.length - 1 };
+      });
+      onSelectNode(node);
+    },
+    [onSelectNode],
+  );
+
+  const handleHopTo = useCallback(
+    (nodeId: string) => {
+      const target = model.neuronMap.get(nodeId)?.node ?? null;
+      if (target) handleSelectWithJourney(target);
+    },
+    [model.neuronMap, handleSelectWithJourney],
+  );
+
+  const handleJumpToHistoryIndex = useCallback(
+    (idx: number) => {
+      const targetId = activeTrail[idx];
+      if (!targetId) return;
+      const target = model.neuronMap.get(targetId)?.node ?? null;
+      if (!target) return;
+      setHistory({ entries: [...activeTrail], index: idx });
+      onSelectNode(target);
+    },
+    [activeTrail, model.neuronMap, onSelectNode],
+  );
+
+  const canGoBack = activeIndex > 0;
+  const canGoForward = activeIndex >= 0 && activeIndex < activeTrail.length - 1;
+
+  const handleBack = useCallback(() => {
+    if (canGoBack) handleJumpToHistoryIndex(activeIndex - 1);
+  }, [canGoBack, activeIndex, handleJumpToHistoryIndex]);
+
+  const handleForward = useCallback(() => {
+    if (canGoForward) handleJumpToHistoryIndex(activeIndex + 1);
+  }, [canGoForward, activeIndex, handleJumpToHistoryIndex]);
+
+  const { containerRef, canvasRef, tooltip, fitView, flyToNode, handleZoomButton, canvasHandlers } =
     useNeuralCanvas({
       model,
       layoutMode,
@@ -61,8 +137,59 @@ export function NeuralMapViewer({
       propagation,
       pulsesEnabled,
       isActive,
-      onSelectNode,
+      trailIds: activeTrail.slice(0, activeIndex + 1),
+      autoFollow,
+      onSelectNode: handleSelectWithJourney,
     });
+
+  const handleResetJourney = useCallback(() => {
+    setHistory({ entries: [], index: -1 });
+    onSelectNode(null);
+    fitView();
+  }, [onSelectNode, fitView]);
+
+  // Keyboard shortcuts: Alt+Left (back), Alt+Right (forward), Esc (exit focus)
+  useEffect(() => {
+    if (!isActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleBack();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleForward();
+      } else if (e.key === 'Escape' && selectedNodeId) {
+        handleResetJourney();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isActive, selectedNodeId, handleBack, handleForward, handleResetJourney]);
+
+  const selectedNeuron = selectedNodeId ? (model.neuronMap.get(selectedNodeId) ?? null) : null;
+
+  const { upstreamNeighbors, downstreamNeighbors } = useMemo(() => {
+    if (!selectedNodeId) return { upstreamNeighbors: [], downstreamNeighbors: [] };
+    const up = model.synapses
+      .filter((s) => s.target === selectedNodeId && s.source !== selectedNodeId)
+      .sort((a, b) => b.normalizedWeight - a.normalizedWeight)
+      .map((s) => ({
+        id: s.source,
+        label: s.source.split('/').pop() ?? s.source,
+        weight: s.normalizedWeight,
+        isCircular: s.isCircular,
+      }));
+    const down = model.synapses
+      .filter((s) => s.source === selectedNodeId && s.target !== selectedNodeId)
+      .sort((a, b) => b.normalizedWeight - a.normalizedWeight)
+      .map((s) => ({
+        id: s.target,
+        label: s.target.split('/').pop() ?? s.target,
+        weight: s.normalizedWeight,
+        isCircular: s.isCircular,
+      }));
+    return { upstreamNeighbors: up, downstreamNeighbors: down };
+  }, [selectedNodeId, model.synapses]);
 
   return (
     <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#030712]">
@@ -84,6 +211,8 @@ export function NeuralMapViewer({
         onColorModeChange={setColorMode}
         pulsesEnabled={pulsesEnabled}
         onTogglePulses={() => setPulsesEnabled((prev) => !prev)}
+        autoFollow={autoFollow}
+        onToggleAutoFollow={() => setAutoFollow((prev) => !prev)}
         filterTier={filterTier}
         onFilterTierChange={setFilterTier}
         propagation={propagation}
@@ -91,6 +220,22 @@ export function NeuralMapViewer({
         onZoomOut={() => handleZoomButton(0.82)}
         onFitView={fitView}
         tooltip={tooltip}
+      />
+
+      <NeuralJourneyBar
+        selectedNeuron={selectedNeuron}
+        trailIds={activeTrail}
+        historyIndex={activeIndex}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        upstreamNeighbors={upstreamNeighbors}
+        downstreamNeighbors={downstreamNeighbors}
+        onHopTo={handleHopTo}
+        onJumpToHistoryIndex={handleJumpToHistoryIndex}
+        onBack={handleBack}
+        onForward={handleForward}
+        onCenterCurrent={() => selectedNodeId && flyToNode(selectedNodeId)}
+        onResetJourney={handleResetJourney}
       />
     </div>
   );

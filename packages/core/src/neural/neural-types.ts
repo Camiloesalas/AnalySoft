@@ -3,7 +3,7 @@ import type { HealthTier } from '../health-scorer';
 
 export type SynapseDirection = 'upstream' | 'downstream' | 'both';
 
-export type NeuralLayoutMode = 'layered' | 'organic';
+export type NeuralLayoutMode = 'layered' | 'organic' | 'journey';
 
 export type NeuralLayerKey =
   | 'presentation'
@@ -90,5 +90,6 @@ export interface NeuralLayoutOptions {
   rowGap?: number;
   subColumnGap?: number;
   maxPerSubColumn?: number;
+  focusNodeId?: string | null;
 }
 

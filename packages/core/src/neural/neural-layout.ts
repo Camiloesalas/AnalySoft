@@ -9,9 +9,12 @@ import type {
   NeuronPosition,
   WeightedSynapse,
 } from './neural-types';
+import { computeJourneyPositions, orderColumnsByBarycenter } from './neural-journey-layout';
 import { computeOrganicPositionsFromSeed } from './neural-organic-layout';
 import { buildNeuronNodes } from './neuron-centrality';
 import { buildWeightedSynapses } from './synaptic-weights';
+
+export { computeJourneyPositions, orderColumnsByBarycenter } from './neural-journey-layout';
 
 const LAYER_SEQUENCE: NeuralLayerKey[] = [
   'presentation',
@@ -53,11 +56,12 @@ function compareNeurons(a: NeuronNode, b: NeuronNode): number {
 
 /**
  * Places non-empty layers into ordered neural columns left-to-right,
- * wrapping tall columns into compact sub-columns.
+ * aligning connected neurons via barycenter ordering to minimize wire crossings.
  */
 export function computeLayeredPositions(
   neurons: NeuronNode[],
   options: NeuralLayoutOptions = {},
+  synapses: WeightedSynapse[] = [],
 ): Map<string, NeuronPosition> {
   const positions = new Map<string, NeuronPosition>();
   if (neurons.length === 0) return positions;
@@ -74,10 +78,14 @@ export function computeLayeredPositions(
   }
 
   const activeLayers = LAYER_SEQUENCE.filter((key) => grouped.get(key)!.length > 0);
+  const initialColumns = activeLayers.map((key) => [...grouped.get(key)!].sort(compareNeurons));
+  const orderedColumns =
+    synapses.length > 0 ? orderColumnsByBarycenter(initialColumns, synapses, 3) : initialColumns;
+
   let cursorX = 0;
 
   activeLayers.forEach((layerKey, colIdx) => {
-    const items = [...grouped.get(layerKey)!].sort(compareNeurons);
+    const items = orderedColumns[colIdx];
     const subColCount = Math.ceil(items.length / maxPerSubCol);
 
     for (let subCol = 0; subCol < subColCount; subCol++) {
@@ -113,7 +121,11 @@ export function computeOrganicPositions(
   synapses: WeightedSynapse[],
   options: NeuralLayoutOptions = {},
 ): Map<string, NeuronPosition> {
-  return computeOrganicPositionsFromSeed(neurons, synapses, computeLayeredPositions(neurons, options));
+  return computeOrganicPositionsFromSeed(
+    neurons,
+    synapses,
+    computeLayeredPositions(neurons, options, synapses),
+  );
 }
 
 export function computeNeuralLayout(
@@ -125,13 +137,15 @@ export function computeNeuralLayout(
   const positions =
     mode === 'organic'
       ? computeOrganicPositions(neurons, synapses, options)
-      : computeLayeredPositions(neurons, options);
+      : mode === 'journey'
+        ? computeJourneyPositions(neurons, synapses, options)
+        : computeLayeredPositions(neurons, options, synapses);
   return { positions, bounds: computeBounds(positions) };
 }
 
 export function buildNeuralGraphModel(
   graph: ProjectGraph,
-  options: { layoutMode?: NeuralLayoutMode } = {},
+  options: { layoutMode?: NeuralLayoutMode; focusNodeId?: string | null } = {},
 ): NeuralGraphModel {
   const synapses = buildWeightedSynapses(graph.nodes, graph.edges);
   const neurons = buildNeuronNodes(graph.nodes, synapses);
@@ -140,6 +154,7 @@ export function buildNeuralGraphModel(
     neurons,
     synapses,
     options.layoutMode ?? 'layered',
+    { focusNodeId: options.focusNodeId ?? null },
   );
 
   return { neurons, neuronMap, synapses, positions, bounds };

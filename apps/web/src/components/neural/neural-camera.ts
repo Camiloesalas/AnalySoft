@@ -79,6 +79,71 @@ export function fitBoundsCamera(
 }
 
 /**
+ * Computes a camera centered on a single neuron at a comfortable reading zoom.
+ */
+export function focusNeuronCamera(
+  pos: { x: number; y: number },
+  viewportWidth: number,
+  viewportHeight: number,
+  currentZoom: number,
+  minFocusZoom = 0.85,
+): CameraState {
+  if (viewportWidth <= 0 || viewportHeight <= 0) {
+    return { x: 0, y: 0, zoom: 1 };
+  }
+  const zoom = Math.min(1.65, Math.max(currentZoom, minFocusZoom));
+  return {
+    x: viewportWidth / 2 - pos.x * zoom,
+    y: viewportHeight / 2 - pos.y * zoom,
+    zoom,
+  };
+}
+
+/**
+ * Frames the active neuron together with its direct neighborhood (used in Journey mode).
+ */
+export function focusNeighborhoodCamera(
+  positions: Map<string, NeuronPosition>,
+  targetIds: Iterable<string>,
+  viewportWidth: number,
+  viewportHeight: number,
+  padding = 120,
+): CameraState | null {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let count = 0;
+
+  for (const id of targetIds) {
+    const p = positions.get(id);
+    if (!p) continue;
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+    count++;
+  }
+
+  if (count === 0) return null;
+  return fitBoundsCamera({ minX, maxX, minY, maxY }, viewportWidth, viewportHeight, padding);
+}
+
+export function easeOutCubic(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return 1 - Math.pow(1 - clamped, 3);
+}
+
+export function lerpCamera(from: CameraState, to: CameraState, rawT: number): CameraState {
+  const t = easeOutCubic(rawT);
+  return {
+    x: from.x + (to.x - from.x) * t,
+    y: from.y + (to.y - from.y) * t,
+    zoom: from.zoom + (to.zoom - from.zoom) * t,
+  };
+}
+
+/**
  * Returns the topmost neuron under `(worldX, worldY)` or `null`.
  */
 export function hitTestNeuron(
@@ -102,4 +167,3 @@ export function hitTestNeuron(
   }
   return null;
 }
-
