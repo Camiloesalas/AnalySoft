@@ -55,23 +55,23 @@ function shutdown(code = 0) {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-async function waitForApi(timeoutMs = 20000) {
+async function waitForApi(timeoutMs = 60000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(apiHealthUrl);
+      const res = await fetch(apiHealthUrl, { signal: AbortSignal.timeout(2000) });
       if (res.ok) return true;
     } catch {
       // retry until API binds
     }
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 500));
   }
   return false;
 }
 
 console.log(`Starting AnalySoft API on http://${apiHost}:${apiPort}/api ...`);
 const apiProc = spawn(process.execPath, [apiEntry], {
-  cwd: rootDir,
+  cwd: path.join(rootDir, 'apps', 'api'),
   stdio: 'inherit',
   env: { ...process.env, HOST: apiHost, PORT: apiPort },
 });
@@ -83,13 +83,36 @@ apiProc.on('exit', (code) => {
 
 const ready = await waitForApi();
 if (!ready) {
-  console.error('AnalySoft API did not become healthy within 20s.');
+  console.error('AnalySoft API did not become healthy within 60s.');
   shutdown(1);
 }
 
-const webMode = fs.existsSync(path.join(rootDir, 'apps', 'web', '.next', 'BUILD_ID'))
-  ? 'start'
-  : 'dev';
+function getNewestMtimeMs(dir) {
+  let newest = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      newest = Math.max(newest, getNewestMtimeMs(full));
+    } else if (entry.isFile()) {
+      newest = Math.max(newest, fs.statSync(full).mtimeMs);
+    }
+  }
+  return newest;
+}
+
+function isWebBuildFresh() {
+  const buildIdPath = path.join(rootDir, 'apps', 'web', '.next', 'BUILD_ID');
+  if (!fs.existsSync(buildIdPath)) return false;
+  try {
+    const buildMtime = fs.statSync(buildIdPath).mtimeMs;
+    const srcMtime = getNewestMtimeMs(path.join(rootDir, 'apps', 'web', 'src'));
+    return buildMtime >= srcMtime;
+  } catch {
+    return false;
+  }
+}
+
+const webMode = isWebBuildFresh() ? 'start' : 'dev';
 
 console.log(`Starting AnalySoft Web UI (${webMode}) on http://localhost:3000 ...`);
 const webProc = spawn(pnpmBin, ['--filter', '@analysoft/web', webMode], {
