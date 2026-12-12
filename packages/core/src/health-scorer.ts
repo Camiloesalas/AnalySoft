@@ -20,20 +20,33 @@ export function isDiscountedComplexityNode(node: GraphNode): boolean {
 }
 
 export const DECLARATIVE_CONTRACT_MAX_CC = 5;
+export const DECLARATIVE_FALLBACK_DENSITY = 0.08;
+const DECLARATIVE_MAX_TOTAL_CC = 12;
+const DTO_MAX_TOTAL_CC = 45;
 
-const DECLARATIVE_ROLES = new Set(['dto', 'entity', 'config']);
 const DECLARATIVE_PATH_RE =
-  /(?:^|\/)(?:types?|enums?|constants?|interfaces?|contracts?|decorators?)\.[^/]+$|(?:\.(?:dto|enum|enums|types?|interface|interfaces|constants?|table|schema|model)\.[^/]+$)|(?:^|\/)schemas?\/index\.[^/]+$/i;
+  /(?:^|\/)(?:types?|enums?|constants?|interfaces?|contracts?|decorators?)\.[^/]+$|(?:\.(?:dto|enum|enums|types?|interface|interfaces|constants?|table)\.[^/]+$)|(?:^|\/)schemas?\/(?:index|enums?|functions?)\.[^/]+$/i;
 
 /**
- * Purely declarative / shared-contract files (enums, types, constants, DTOs, schemas, decorators)
+ * Purely declarative / shared-contract files (enums, types, constants, DTOs, schema tables/indexes)
  * with low cyclomatic complexity are meant to be widely imported and are not logic God Objects.
+ * Logic-heavy domain entities and config engines are NOT exempted.
  */
 export function isDeclarativeContractNode(node: GraphNode): boolean {
+  const isFallback = node.metrics.ccMeasurementMode === 'fallback-density';
   const maxCC = node.metrics.maxFunctionCC ?? node.metrics.cyclomaticComplexity;
-  if (maxCC > DECLARATIVE_CONTRACT_MAX_CC) return false;
-  if (node.frameworkRole && DECLARATIVE_ROLES.has(node.frameworkRole)) return true;
-  return DECLARATIVE_PATH_RE.test(node.id.replace(/\\/g, '/'));
+  const totalCC = node.metrics.totalFileCC ?? node.metrics.cyclomaticComplexity;
+
+  if (node.frameworkRole === 'dto') {
+    if (isFallback) return getComplexityDensity(node) <= HEALTHY_FALLBACK_DENSITY;
+    return maxCC <= HEALTHY_MAX_FUNCTION_CC && totalCC <= DTO_MAX_TOTAL_CC;
+  }
+
+  const normalized = node.id.replace(/\\/g, '/');
+  if (!DECLARATIVE_PATH_RE.test(normalized)) return false;
+
+  if (isFallback) return getComplexityDensity(node) <= DECLARATIVE_FALLBACK_DENSITY;
+  return maxCC <= DECLARATIVE_CONTRACT_MAX_CC && totalCC <= DECLARATIVE_MAX_TOTAL_CC;
 }
 
 export function getProductionDependents(node: GraphNode): number {

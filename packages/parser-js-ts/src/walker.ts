@@ -32,6 +32,8 @@ export const DEFAULT_TEST_IGNORE_GLOBS = [
   '**/test/**',
   '**/spec/**',
   '**/e2e/**',
+  '**/e2e-*/**',
+  '**/e2e_*/**',
   '**/cypress/**',
   '**/playwright/**',
   '**/*_test.go',

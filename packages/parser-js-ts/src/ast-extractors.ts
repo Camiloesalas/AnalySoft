@@ -1,11 +1,14 @@
 import type Parser from 'tree-sitter';
 import type { GraphEdge } from '@analysoft/types';
+import { extractImportLocalBindings } from './ts-import-elision';
 
 export interface RawImport {
   specifier: string;
   importedSymbols: string[];
   isDynamic: boolean;
   edgeType?: GraphEdge['type'];
+  localBindings?: string[];
+  hasSideEffectOnly?: boolean;
 }
 
 function extractClauseExports(node: Parser.SyntaxNode, exports: string[]): void {
@@ -43,9 +46,38 @@ export function extractExportName(node: Parser.SyntaxNode, exports: string[]): v
   if (nameNode) exports.push(nameNode.text);
 }
 
+const TYPE_ANCESTOR_NODES = new Set([
+  'type_alias_declaration',
+  'interface_declaration',
+  'type_annotation',
+  'type_query',
+  'type_arguments',
+  'type_parameters',
+  'ambient_declaration',
+]);
+
+function isInsideTypeContext(node: Parser.SyntaxNode): boolean {
+  let cur = node.parent;
+  while (cur) {
+    if (TYPE_ANCESTOR_NODES.has(cur.type)) return true;
+    if (
+      (cur.type === 'as_expression' || cur.type === 'satisfies_expression') &&
+      cur.namedChildren[0]?.id !== node.id
+    ) {
+      return true;
+    }
+    cur = cur.parent;
+  }
+  return false;
+}
+
 function isTypeOnlyImportOrExport(node: Parser.SyntaxNode): boolean {
-  // Top-level `import type ...` or `export type ...`
-  if (node.children.some((c) => !c.isNamed && c.type === 'type')) {
+  // Top-level `import type ...` or `export type ...` (including `export type *` where tree-sitter emits ERROR('type'))
+  if (
+    node.children.some(
+      (c) => (!c.isNamed && c.type === 'type') || (c.type === 'ERROR' && c.text === 'type'),
+    )
+  ) {
     return true;
   }
 
@@ -62,7 +94,9 @@ function isTypeOnlyImportOrExport(node: Parser.SyntaxNode): boolean {
     const specifiers = namedImports.namedChildren.filter((c) => c.type === 'import_specifier');
     return (
       specifiers.length > 0 &&
-      specifiers.every((spec) => spec.children.some((c) => !c.isNamed && c.type === 'type'))
+      specifiers.every(
+        (spec) => !spec.hasError && spec.children.some((c) => !c.isNamed && c.type === 'type'),
+      )
     );
   }
 
@@ -73,7 +107,9 @@ function isTypeOnlyImportOrExport(node: Parser.SyntaxNode): boolean {
     const specifiers = exportClause.namedChildren.filter((c) => c.type === 'export_specifier');
     return (
       specifiers.length > 0 &&
-      specifiers.every((spec) => spec.children.some((c) => !c.isNamed && c.type === 'type'))
+      specifiers.every(
+        (spec) => !spec.hasError && spec.children.some((c) => !c.isNamed && c.type === 'type'),
+      )
     );
   }
 
@@ -85,11 +121,34 @@ export function extractImportSpecifier(node: Parser.SyntaxNode, rawImports: RawI
     const sourceNode = node.childForFieldName('source');
     if (sourceNode?.type === 'string') {
       const typeOnly = isTypeOnlyImportOrExport(node);
+      const bindingInfo =
+        !typeOnly && node.type === 'import_statement'
+          ? extractImportLocalBindings(node)
+          : undefined;
       rawImports.push({
         specifier: sourceNode.text.slice(1, -1),
         importedSymbols: [],
         isDynamic: false,
         edgeType: typeOnly ? 'type-import' : 'import',
+        ...(bindingInfo
+          ? {
+              localBindings: bindingInfo.bindings,
+              hasSideEffectOnly: bindingInfo.hasSideEffectOnly,
+            }
+          : {}),
+      });
+      return;
+    }
+
+    // TypeScript `import Foo = require('./foo')` (`import_require_clause`)
+    const requireClause = node.namedChildren.find((c) => c.type === 'import_require_clause');
+    const reqSource = requireClause?.namedChildren.find((c) => c.type === 'string');
+    if (reqSource) {
+      rawImports.push({
+        specifier: reqSource.text.slice(1, -1),
+        importedSymbols: [],
+        isDynamic: false,
+        edgeType: 'require',
       });
     }
     return;
@@ -102,11 +161,12 @@ export function extractImportSpecifier(node: Parser.SyntaxNode, rawImports: RawI
   const firstArg = node.childForFieldName('arguments')?.namedChildren[0];
   if (firstArg?.type === 'string') {
     const isDynamic = fnNode.type === 'import';
+    const isTypeQueryImport = isDynamic && isInsideTypeContext(node);
     rawImports.push({
       specifier: firstArg.text.slice(1, -1),
       importedSymbols: [],
-      isDynamic,
-      edgeType: isDynamic ? 'dynamic-import' : 'require',
+      isDynamic: isTypeQueryImport ? false : isDynamic,
+      edgeType: isTypeQueryImport ? 'type-import' : isDynamic ? 'dynamic-import' : 'require',
     });
   }
 }

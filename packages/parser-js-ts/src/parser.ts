@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { CcMeasurementMode, SupportedLanguage } from '@analysoft/types';
 import { extractExportName, extractImportSpecifier, type RawImport } from './ast-extractors';
+import { applyTsImportElision } from './ts-import-elision';
 
 export type { RawImport };
 
@@ -131,7 +132,6 @@ const TS_TYPE_ONLY_DECLS = new Set([
   'type_alias_declaration',
   'interface_declaration',
   'ambient_declaration',
-  'internal_module',
 ]);
 
 function isTypeOnlyTypeScriptProgram(root: Parser.SyntaxNode): boolean {
@@ -161,6 +161,50 @@ function isTypeOnlyTypeScriptProgram(root: Parser.SyntaxNode): boolean {
   return hasTypeDecl;
 }
 
+function collectAstFacts(tree: Parser.Tree): {
+  exports: string[];
+  rawImports: RawImport[];
+  functionCCs: number[];
+  topLevelCC: number;
+  totalBranches: number;
+} {
+  const exports: string[] = [];
+  const rawImports: RawImport[] = [];
+  const fnStack: number[] = [];
+  const functionCCs: number[] = [];
+  let topLevelCC = 1;
+  let totalBranches = 0;
+
+  const traverse = (c: Parser.TreeCursor): void => {
+    const node = c.currentNode;
+    const isFn = JS_FUNCTION_NODES.has(node.type);
+    if (isFn) fnStack.push(1);
+
+    if (JS_BRANCH_NODES.has(node.type)) {
+      totalBranches++;
+      if (fnStack.length > 0) fnStack[fnStack.length - 1]++;
+      else topLevelCC++;
+    }
+
+    if (node.type === 'export_statement') extractExportName(node, exports);
+    extractImportSpecifier(node, rawImports);
+
+    if (c.gotoFirstChild()) {
+      traverse(c);
+      while (c.gotoNextSibling()) traverse(c);
+      c.gotoParent();
+    }
+
+    if (isFn) {
+      const cc = fnStack.pop();
+      if (cc !== undefined) functionCCs.push(cc);
+    }
+  };
+
+  traverse(tree.walk());
+  return { exports, rawImports, functionCCs, topLevelCC, totalBranches };
+}
+
 export function parseSourceFile(absolutePath: string, projectRoot: string): ParsedFile | null {
   const language = detectLanguage(absolutePath);
   if (!language) return null;
@@ -175,61 +219,36 @@ export function parseSourceFile(absolutePath: string, projectRoot: string): Pars
     return null;
   }
 
-  const exports: string[] = [];
-  const rawImports: RawImport[] = [];
-  const fnStack: number[] = [];
-  const functionCCs: number[] = [];
-  let topLevelCC = 1;
-  let totalBranches = 0;
+  const facts = collectAstFacts(tree);
+  let resolvedImports = facts.rawImports;
 
-  const traverse = (c: Parser.TreeCursor) => {
-    const node = c.currentNode;
-    const isFn = JS_FUNCTION_NODES.has(node.type);
-    if (isFn) fnStack.push(1);
-
-    if (JS_BRANCH_NODES.has(node.type)) {
-      totalBranches++;
-      if (fnStack.length > 0) {
-        fnStack[fnStack.length - 1]++;
-      } else {
-        topLevelCC++;
-      }
-    }
-
-    if (node.type === 'export_statement') extractExportName(node, exports);
-    extractImportSpecifier(node, rawImports);
-
-    if (c.gotoFirstChild()) {
-      traverse(c);
-      while (c.gotoNextSibling()) traverse(c);
-      c.gotoParent();
-    }
-
-    if (isFn) {
-      functionCCs.push(fnStack.pop()!);
-    }
-  };
-
-  traverse(tree.walk());
-
-  // TypeScript elides all imports in files that declare exclusively types/interfaces
-  if ((language === 'ts' || language === 'tsx') && isTypeOnlyTypeScriptProgram(tree.rootNode)) {
-    for (const imp of rawImports) {
-      if (imp.edgeType === 'import' || imp.edgeType === undefined) {
-        imp.edgeType = 'type-import';
-      }
+  // TypeScript elides non-side-effect imports in pure-type files and any import whose bindings are only used as types
+  if (language === 'ts' || language === 'tsx') {
+    if (isTypeOnlyTypeScriptProgram(tree.rootNode)) {
+      resolvedImports = facts.rawImports.map((imp) =>
+        !imp.hasSideEffectOnly && (imp.edgeType === 'import' || imp.edgeType === undefined)
+          ? { ...imp, edgeType: 'type-import' as const }
+          : imp,
+      );
+    } else {
+      resolvedImports = applyTsImportElision(tree.rootNode, facts.rawImports);
     }
   }
 
-  const ccSummary = summarizeFunctionComplexities(functionCCs, topLevelCC, totalBranches, 'ast-function');
+  const ccSummary = summarizeFunctionComplexities(
+    facts.functionCCs,
+    facts.topLevelCC,
+    facts.totalBranches,
+    'ast-function',
+  );
 
   return {
     id: path.relative(projectRoot, absolutePath).replace(/\\/g, '/'),
     absolutePath,
     language,
     loc: source.split('\n').length,
-    exports,
-    rawImports,
+    exports: facts.exports,
+    rawImports: resolvedImports,
     cyclomaticComplexity: ccSummary.maxFunctionCC,
     ...ccSummary,
   };

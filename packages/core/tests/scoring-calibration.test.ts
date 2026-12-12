@@ -165,14 +165,28 @@ describe('Per-function CC & productionDependents scoring calibration', () => {
         fanIn: 27,
         fanOut: 2,
         productionDependents: 27,
-        cyclomaticComplexity: 4,
-        maxFunctionCC: 4,
+        cyclomaticComplexity: 12,
+        maxFunctionCC: 12,
         ccMeasurementMode: 'ast-function',
         cycleLength: 1,
       },
     });
     expect(isGodObjectNode(dtoFile)).toBe(false);
     expect(calculateHealthScore(dtoFile, DEFAULT_WEIGHTS)).toBe(100);
+    expect(computePenaltyBreakdown(dtoFile, DEFAULT_WEIGHTS)).toHaveLength(0);
+
+    // An overly complex DTO (maxCC > 15) is still penalized for complexity
+    const complexDto = makeNode({
+      ...dtoFile,
+      id: 'src/dtos/overcomplex.dto.ts',
+      metrics: {
+        ...dtoFile.metrics,
+        cyclomaticComplexity: 20,
+        maxFunctionCC: 20,
+        highComplexityFunctionsCount: 1,
+      },
+    });
+    expect(calculateHealthScore(complexDto, DEFAULT_WEIGHTS)).toBeLessThan(80);
 
     // If someone puts complex control flow (maxCC > 5) inside types.ts, it is NOT exempt
     const complexTypesFile = makeNode({
@@ -193,6 +207,47 @@ describe('Per-function CC & productionDependents scoring calibration', () => {
     });
     expect(isGodObjectNode(complexTypesFile)).toBe(true);
     expect(calculateHealthScore(complexTypesFile, DEFAULT_WEIGHTS)).toBeLessThan(80);
+
+    // A logic-heavy domain engine (`role='entity'`) with many small functions (totalFileCC=120) must NOT be exempted
+    const domainGodObject = makeNode({
+      id: 'src/core/billing-engine.ts',
+      frameworkRole: 'entity',
+      layer: 'domain',
+      loc: 600,
+      metrics: {
+        fanIn: 20,
+        fanOut: 8,
+        productionDependents: 20,
+        cyclomaticComplexity: 4,
+        maxFunctionCC: 4,
+        functionCount: 40,
+        totalFileCC: 120,
+        ccMeasurementMode: 'ast-function',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(domainGodObject)).toBe(true);
+    expect(calculateHealthScore(domainGodObject, DEFAULT_WEIGHTS)).toBeLessThan(60);
+
+    // Clean fallback-density DTO (Swift/Ruby serializer) with low branch density is still exempt
+    const fallbackDto = makeNode({
+      id: 'app/serializers/user.rb',
+      language: 'rb',
+      frameworkRole: 'dto',
+      layer: 'presentation',
+      loc: 350,
+      metrics: {
+        fanIn: 18,
+        fanOut: 1,
+        productionDependents: 18,
+        cyclomaticComplexity: 17,
+        totalFileCC: 17,
+        ccMeasurementMode: 'fallback-density',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(fallbackDto)).toBe(false);
+    expect(calculateHealthScore(fallbackDto, DEFAULT_WEIGHTS)).toBe(100);
   });
 });
 

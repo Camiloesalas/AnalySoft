@@ -371,5 +371,155 @@ describe('Analysis & scoring accuracy regressions (P0 / P1 / P2)', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('elides TypeScript imports used only in type positions without `import type`, while preserving decorated NestJS DI constructor imports', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'analysoft-ts-elision-'));
+    try {
+      writeFile(tmpRoot, 'package.json', '{"name":"ts-elision-test"}');
+      // email.repository.ts imports welcome.email.tsx at runtime AND exports a Props type
+      writeFile(
+        tmpRoot,
+        'src/repositories/email.repository.ts',
+        [
+          `import { WelcomeEmail } from '../emails/welcome.email';`,
+          `export interface WelcomeEmailProps { username: string; }`,
+          `export function renderWelcome(username: string) { return WelcomeEmail({ username }); }`,
+        ].join('\n'),
+      );
+      // welcome.email.tsx imports WelcomeEmailProps WITHOUT `import type` — only used in type position!
+      writeFile(
+        tmpRoot,
+        'src/emails/welcome.email.tsx',
+        [
+          `import { WelcomeEmailProps } from '../repositories/email.repository';`,
+          `export const WelcomeEmail = ({ username }: WelcomeEmailProps) => username;`,
+        ].join('\n'),
+      );
+      // Decorated NestJS controller injects AlbumService ONLY via constructor parameter type -> MUST stay runtime 'import'
+      writeFile(
+        tmpRoot,
+        'src/services/album.service.ts',
+        `export class AlbumService { list() { return []; } }\n`,
+      );
+      writeFile(
+        tmpRoot,
+        'src/controllers/album.controller.ts',
+        [
+          `import { AlbumService } from '../services/album.service';`,
+          `function Controller(_p: string) { return (_t: unknown) => {}; }`,
+          `@Controller('albums')`,
+          `export class AlbumController {`,
+          `  constructor(private readonly service: AlbumService) {}`,
+          `  getAll() { return this.service.list(); }`,
+          `}`,
+        ].join('\n'),
+      );
+      // e2e-* utility package must be excluded from production nodes by default
+      writeFile(
+        tmpRoot,
+        'packages/e2e-auth-server/auth-server.ts',
+        `export const port = 9999;\n`,
+      );
+      // Decorated method param (sibling decorator in Tree-sitter) & @Inject property DI stay runtime 'import'
+      writeFile(tmpRoot, 'src/dtos/create-album.dto.ts', `export class CreateAlbumDto {}\n`);
+      writeFile(tmpRoot, 'src/repositories/album.repo.ts', `export class AlbumRepo {}\n`);
+      writeFile(
+        tmpRoot,
+        'src/controllers/decorated-di.controller.ts',
+        [
+          `import { CreateAlbumDto } from '../dtos/create-album.dto';`,
+          `import { AlbumRepo } from '../repositories/album.repo';`,
+          `function Post() { return (_t: unknown, _k: string) => {}; }`,
+          `function Inject() { return (_t: unknown, _k: string) => {}; }`,
+          `export abstract class BaseController {`,
+          `  @Inject() private repo!: AlbumRepo;`,
+          `  @Post() create(dto: CreateAlbumDto) { return [this.repo, dto]; }`,
+          `}`,
+        ].join('\n'),
+      );
+      // Non-ambient `export namespace` keeps runtime import; bare side-effect import in pure-type file stays runtime 'import'
+      writeFile(tmpRoot, 'src/lib/helper.ts', `export function helper() { return 1; }\n`);
+      writeFile(
+        tmpRoot,
+        'src/lib/ns.ts',
+        `import { helper } from './helper';\nexport namespace Utils { export const v = helper(); }\n`,
+      );
+      writeFile(tmpRoot, 'src/lib/polyfill.ts', `export const loaded = true;\n`);
+      writeFile(
+        tmpRoot,
+        'src/lib/types-with-side-effect.ts',
+        `import './polyfill';\nexport type LazyRef = import('./helper').default;\nexport interface Marker { ok: boolean; }\n`,
+      );
+
+      const result = await parseProject({ projectRoot: tmpRoot });
+      detectGraphCycles(result.nodes, result.edges);
+
+      expect(result.nodes.map((n) => n.id)).not.toContain('packages/e2e-auth-server/auth-server.ts');
+
+      const findEdge = (source: string, target: string) =>
+        result.edges.find((e) => e.source === source && e.target === target);
+
+      expect(findEdge('src/emails/welcome.email.tsx', 'src/repositories/email.repository.ts')?.type).toBe('type-import');
+      expect(findEdge('src/repositories/email.repository.ts', 'src/emails/welcome.email.tsx')?.type).toBe('import');
+      expect(findEdge('src/controllers/album.controller.ts', 'src/services/album.service.ts')?.type).toBe('import');
+      expect(findEdge('src/controllers/decorated-di.controller.ts', 'src/dtos/create-album.dto.ts')?.type).toBe('import');
+      expect(findEdge('src/controllers/decorated-di.controller.ts', 'src/repositories/album.repo.ts')?.type).toBe('import');
+      expect(findEdge('src/lib/ns.ts', 'src/lib/helper.ts')?.type).toBe('import');
+      expect(findEdge('src/lib/types-with-side-effect.ts', 'src/lib/polyfill.ts')?.type).toBe('import');
+      expect(findEdge('src/lib/types-with-side-effect.ts', 'src/lib/helper.ts')?.type).toBe('type-import');
+      expect(result.edges.some((e) => e.isCircular)).toBe(false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('does not count Swift enum case declarations (raw or associated values) as switch branches, while counting switch where == cases', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'analysoft-swift-enum-'));
+    try {
+      const enumLines = [
+        'import Foundation',
+        'enum StoreKey: Int {',
+        ...Array.from({ length: 40 }, (_, i) => `  case _key_${i} = ${i}`),
+        '}',
+        'enum Action {',
+        '  case setUser(id: String, tab: Int) // note: user route',
+        '  case logout',
+        '}',
+      ].join('\n');
+      writeFile(tmpRoot, 'Sources/Constants.swift', enumLines);
+      writeFile(
+        tmpRoot,
+        'Sources/Router.swift',
+        [
+          'func route(_ x: Int) -> String {',
+          '  switch x {',
+          '  case 0:',
+          '    return "zero"',
+          '  case let v where v == 1:',
+          '    return "one"',
+          '  case let v where v >= 2:',
+          '    return "many"',
+          '  default:',
+          '    return "other"',
+          '  }',
+          '}',
+        ].join('\n'),
+      );
+
+      const result = await parseProject({ projectRoot: tmpRoot });
+      const constants = result.nodes.find((n) => n.id === 'Sources/Constants.swift');
+      const router = result.nodes.find((n) => n.id === 'Sources/Router.swift');
+
+      expect(constants).toBeDefined();
+      expect(constants!.metrics.totalFileCC).toBe(1);
+      expect(calculateHealthScore(constants!)).toBe(100);
+
+      expect(router).toBeDefined();
+      // 1 base + 3 switch case arms (`case 0:`, `case let v where v == 1:`, `case let v where v >= 2:`) = 4
+      expect(router!.metrics.totalFileCC).toBe(4);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 

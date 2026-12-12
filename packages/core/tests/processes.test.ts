@@ -245,9 +245,50 @@ describe('Process Discovery & Graph Slicing', () => {
     expect(album.nodeIds).toContain('src/controllers/album.controller.ts');
     expect(album.nodeIds).toContain('src/services/album.service.ts');
     expect(album.nodeIds).toContain('src/repositories/album.repository.ts');
-    // base.service.ts and types.ts appear as boundary leaves, WITHOUT dragging in the 16 unrelated repos or payment.repository.ts
+    // Global shared contracts/bases (base.service.ts, types.ts) and unrelated repos do not bloat the Album process slice
+    expect(album.nodeIds).not.toContain('src/services/base.service.ts');
+    expect(album.nodeIds).not.toContain('src/types.ts');
     expect(album.nodeIds).not.toContain('src/repositories/extra-0.repository.ts');
     expect(album.nodeIds).not.toContain('src/repositories/payment.repository.ts');
-    expect(album.fileCount).toBeLessThanOrEqual(6);
+    expect(album.fileCount).toBe(3);
+  });
+
+  it('preserves business validation services and expands runtime paths even when a node is first seen via type-import', () => {
+    const nodes: GraphNode[] = [
+      makeNode({ id: 'src/orders/orders.controller.ts', frameworkRole: 'controller', layer: 'presentation' }),
+      makeNode({ id: 'src/orders/orders.service.ts', frameworkRole: 'service', layer: 'application' }),
+      makeNode({ id: 'src/orders/validation.service.ts', frameworkRole: 'service', layer: 'application' }),
+      makeNode({ id: 'src/orders/orders.repository.ts', frameworkRole: 'repository', layer: 'infrastructure' }),
+    ];
+    const edges: ProjectGraph['edges'] = [
+      // Controller hits validation.service via type-import first, then orders.service calls it at runtime
+      { source: 'src/orders/orders.controller.ts', target: 'src/orders/validation.service.ts', type: 'type-import', importedSymbols: [], isCircular: false },
+      { source: 'src/orders/orders.controller.ts', target: 'src/orders/orders.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/orders/orders.service.ts', target: 'src/orders/validation.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/orders/validation.service.ts', target: 'src/orders/orders.repository.ts', type: 'import', importedSymbols: [], isCircular: false },
+    ];
+    const graph: ProjectGraph = {
+      schemaVersion: '1.0.0',
+      meta: {
+        projectName: 'OrdersApp',
+        generatedAt: '2026-12-12T00:00:00.000Z',
+        detectedFrameworks: ['nestjs'],
+        detectedArchitecture: 'layered',
+        architectureConfidence: 90,
+        overallHealthScore: calculateOverallHealthScore(nodes),
+        parseErrors: [],
+      },
+      nodes,
+      edges,
+    };
+
+    const processes = discoverProjectProcesses(graph);
+    const orders = processes.find((p) => p.id === 'orders')!;
+    expect(orders.nodeIds).toEqual([
+      'src/orders/orders.controller.ts',
+      'src/orders/orders.repository.ts',
+      'src/orders/orders.service.ts',
+      'src/orders/validation.service.ts',
+    ]);
   });
 });
