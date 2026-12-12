@@ -5,7 +5,12 @@ import type { ProjectGraph, GraphNode } from '@analysoft/types';
 import { getCytoscapeStylesheet } from './graph-stylesheet';
 import { buildCytoscapeElements } from './graph-elements-builder';
 import { registerTooltipEvents } from './graph-tooltip-handler';
-import { centerCyOnNode, highlightCyNeighbors, runIfCyAlive } from './graph-viewer-helpers';
+import {
+  centerCyOnNode,
+  focusCyOnRoot,
+  highlightCyNeighbors,
+  runIfCyAlive,
+} from './graph-viewer-helpers';
 import {
   resolveLayoutConfig,
   type GraphLayoutName,
@@ -144,7 +149,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
               centerCyOnNode(cy, activeId);
             }
           } else {
-            cy.fit(undefined, 60);
+            focusCyOnRoot(cy);
           }
         });
       })
@@ -170,6 +175,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
     }
   }, [selectedNodeId, effectiveFocusOnly]);
 
+  const handleFocusRoot = useCallback(() => runIfCyAlive(cyRef.current, (c) => focusCyOnRoot(c)), []);
   const handleFit = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.fit(undefined, 55)), []);
   const handleZoomIn = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 1.28)), []);
   const handleZoomOut = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 0.78)), []);
@@ -202,6 +208,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
         visibleEdgesCount={visibleEdgesCount}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
+        onFocusRoot={handleFocusRoot}
         onFit={handleFit}
       />
 

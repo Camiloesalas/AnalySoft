@@ -36,6 +36,8 @@ export default function HomePage() {
 
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [leftTab, setLeftTab] = useState<LeftTab>('metrics');
+  const [isLeftPanelOpen, setIsLeftPanelOpen] = useState(true);
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState(true);
   const [pendingBinaryPath, setPendingBinaryPath] = useState<string | null>(null);
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
 
@@ -98,17 +100,49 @@ export default function HomePage() {
       )}
 
       <main className="flex flex-1 overflow-hidden">
-        {activeGraph && (
+        {activeGraph && isLeftPanelOpen && (
           <LeftSidebar
             graph={activeGraph}
             leftTab={leftTab}
             onTabChange={setLeftTab}
             selectedNodeId={activeSelectedNode?.id ?? null}
             onSelectNode={setSelectedNode}
+            onCollapse={() => setIsLeftPanelOpen(false)}
           />
         )}
 
         <section className="flex-1 relative overflow-hidden">
+          {activeGraph && !isLeftPanelOpen && (
+            <button
+              id="left-sidebar-expand"
+              type="button"
+              onClick={() => setIsLeftPanelOpen(true)}
+              aria-label="Mostrar panel de salud y sugerencias"
+              title="Abrir panel de salud, sugerencias y estructura"
+              className="absolute top-1/2 -translate-y-1/2 left-2 z-30 glass rounded-r-xl rounded-l-md px-2.5 py-2.5 border border-indigo-500/35 text-xs font-semibold text-indigo-200 hover:text-white hover:bg-indigo-600/30 shadow-xl flex items-center gap-1.5 transition-all"
+            >
+              <span>»</span>
+              <span>📊</span>
+              <span className="font-mono text-[11px]">{activeGraph.meta.overallHealthScore}</span>
+            </button>
+          )}
+
+          {activeSelectedNode && activeGraph && !isRightPanelOpen && (
+            <button
+              id="right-sidebar-expand"
+              type="button"
+              onClick={() => setIsRightPanelOpen(true)}
+              aria-label="Mostrar información del componente seleccionado"
+              title={`Abrir detalle de ${activeSelectedNode.id}`}
+              className="absolute top-1/2 -translate-y-1/2 right-2 z-30 glass rounded-l-xl rounded-r-md px-2.5 py-2.5 border border-purple-500/35 text-xs font-semibold text-purple-200 hover:text-white hover:bg-purple-600/30 shadow-xl flex items-center gap-1.5 max-w-[190px] transition-all"
+            >
+              <span>«</span>
+              <span className="truncate font-mono text-[11px]">
+                {activeSelectedNode.id.split('/').pop() ?? activeSelectedNode.id}
+              </span>
+            </button>
+          )}
+
           {!graph && !isAnalyzing && !error && <LandingHero />}
           {isAnalyzing && <LoadingState />}
           {error && <ErrorState message={error} onRetry={() => setError(null)} />}
@@ -158,12 +192,13 @@ export default function HomePage() {
           )}
         </section>
 
-        {activeSelectedNode && activeGraph && (
+        {activeSelectedNode && activeGraph && isRightPanelOpen && (
           <aside className="w-96 glass border-l border-indigo-900/20 overflow-y-auto flex-shrink-0 z-10">
             <NodeDetailPanel
               node={activeSelectedNode}
               graph={activeGraph}
               onSelectNode={setSelectedNode}
+              onHide={() => setIsRightPanelOpen(false)}
               onClose={() => setSelectedNode(null)}
             />
           </aside>

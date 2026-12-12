@@ -9,6 +9,7 @@ interface NodeDetailPanelProps {
   node: GraphNode;
   graph: ProjectGraph;
   onSelectNode?: (node: GraphNode) => void;
+  onHide?: () => void;
   onClose: () => void;
 }
 
@@ -41,7 +42,7 @@ function MetricRow({ label, value, sub }: { label: string; value: string | numbe
   );
 }
 
-export function NodeDetailPanel({ node, graph, onSelectNode, onClose }: NodeDetailPanelProps) {
+export function NodeDetailPanel({ node, graph, onSelectNode, onHide, onClose }: NodeDetailPanelProps) {
   const meta = getRoleMeta(node.frameworkRole);
   const inCycle = node.metrics.cycleLength > 1;
   const prodDeps = node.metrics.productionDependents ?? node.metrics.fanIn;
@@ -65,13 +66,30 @@ export function NodeDetailPanel({ node, graph, onSelectNode, onClose }: NodeDeta
           <h2 className="text-[10px] text-gray-500 uppercase tracking-wider mb-1">Archivo de Componente</h2>
           <p className="text-sm font-mono font-bold text-gray-100 break-all leading-relaxed">{node.id}</p>
         </div>
-        <button
-          id="node-detail-close"
-          onClick={onClose}
-          className="flex-shrink-0 w-7 h-7 rounded-lg hover:bg-gray-800 flex items-center justify-center transition-colors text-gray-400 hover:text-white"
-        >
-          ✕
-        </button>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {onHide && (
+            <button
+              id="node-detail-hide"
+              type="button"
+              onClick={onHide}
+              aria-label="Guardar panel sin deseleccionar"
+              title="Guardar panel (mantener neurona seleccionada)"
+              className="h-7 px-2 rounded-lg hover:bg-indigo-900/50 flex items-center justify-center transition-colors text-indigo-300 hover:text-white border border-indigo-500/25 text-xs font-semibold"
+            >
+              »
+            </button>
+          )}
+          <button
+            id="node-detail-close"
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar y deseleccionar"
+            title="Cerrar y quitar selección"
+            className="w-7 h-7 rounded-lg hover:bg-gray-800 flex items-center justify-center transition-colors text-gray-400 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">

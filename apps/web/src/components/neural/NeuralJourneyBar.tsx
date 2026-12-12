@@ -49,8 +49,50 @@ export function NeuralJourneyBar({
 }: NeuralJourneyBarProps) {
   const [showAllUp, setShowAllUp] = useState(false);
   const [showAllDown, setShowAllDown] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
 
   if (!selectedNeuron) return null;
+
+  if (isMinimized) {
+    return (
+      <div
+        data-testid="neural-journey-bar"
+        className="absolute bottom-14 left-3 z-10 glass rounded-full border border-purple-500/35 px-3 py-1.5 shadow-xl flex items-center gap-2 text-xs"
+      >
+        <span className="text-purple-300 font-semibold">🧭</span>
+        <span className="font-mono text-[11px] text-gray-100 max-w-[180px] truncate" title={selectedNeuron.node.id}>
+          {shortName(selectedNeuron.node.id)}
+        </span>
+        <span className="text-[10px] text-amber-300 font-mono">↑{upstreamNeighbors.length}</span>
+        <span className="text-[10px] text-cyan-300 font-mono">↓{downstreamNeighbors.length}</span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          aria-label="Mostrar recorrido neuronal"
+          title="Desplegar cuadro de recorrido"
+          className="px-2 py-0.5 rounded-full text-[11px] bg-purple-600/35 hover:bg-purple-600/55 text-purple-100 border border-purple-400/40 transition-colors font-medium"
+        >
+          ▴ Mostrar recorrido
+        </button>
+        <button
+          type="button"
+          onClick={onCenterCurrent}
+          title="Centrar cámara en la neurona actual"
+          className="px-1.5 py-0.5 rounded-full text-[11px] bg-indigo-950/70 hover:bg-indigo-800/60 text-indigo-200 border border-indigo-500/30 transition-colors"
+        >
+          🎯
+        </button>
+        <button
+          type="button"
+          onClick={onResetJourney}
+          title="Salir del recorrido (Esc)"
+          className="px-1.5 py-0.5 rounded-full text-[11px] bg-slate-900/80 hover:bg-slate-800 text-gray-300 border border-slate-700/60 transition-colors"
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
 
   const visibleUp = showAllUp ? upstreamNeighbors : upstreamNeighbors.slice(0, MAX_VISIBLE_HOPS);
   const visibleDown = showAllDown
@@ -118,6 +160,15 @@ export function NeuralJourneyBar({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMinimized(true)}
+            aria-label="Bajar cuadro de recorrido"
+            title="Bajar cuadro para ver el mapa completo"
+            className="px-2 py-1 rounded-md text-[11px] bg-purple-950/70 hover:bg-purple-800/60 text-purple-200 border border-purple-500/35 transition-colors"
+          >
+            ▾ Bajar
+          </button>
           <button
             type="button"
             onClick={onCenterCurrent}

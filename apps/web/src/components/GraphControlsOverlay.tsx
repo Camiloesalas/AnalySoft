@@ -20,6 +20,7 @@ interface GraphControlsOverlayProps {
   visibleEdgesCount: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  onFocusRoot: () => void;
   onFit: () => void;
 }
 
@@ -52,12 +53,14 @@ export function GraphControlsOverlay({
   visibleEdgesCount,
   onZoomIn,
   onZoomOut,
+  onFocusRoot,
   onFit,
 }: GraphControlsOverlayProps) {
   const zoomButtons = [
+    { id: 'zoom-root', icon: '🏠', title: 'Ir a la carpeta raíz / inicio', handler: onFocusRoot },
     { id: 'zoom-in', icon: '+', title: 'Acercar', handler: onZoomIn },
     { id: 'zoom-out', icon: '−', title: 'Alejar', handler: onZoomOut },
-    { id: 'zoom-fit', icon: '⊡', title: 'Ajustar a pantalla', handler: onFit },
+    { id: 'zoom-fit', icon: '⊡', title: 'Ajustar todo a pantalla', handler: onFit },
   ];
 
   return (

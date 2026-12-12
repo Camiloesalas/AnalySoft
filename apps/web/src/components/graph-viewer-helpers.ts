@@ -38,6 +38,38 @@ export function centerCyOnNode(cy: any, nodeId: string | null): void {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function focusCyOnRoot(cy: any): void {
+  if (!cy || cy.destroyed()) return;
+  const leafNodes = cy.nodes('[!isParent]');
+  if (leafNodes.length === 0) return;
+
+  // Small graphs fit cleanly in full view
+  if (leafNodes.length <= 18) {
+    cy.fit(undefined, 60);
+    return;
+  }
+
+  // On larger graphs, focus the starting root/entrypoint nodes (leftmost / topmost rank) at readable zoom
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sorted = leafNodes.toArray().sort((a: any, b: any) => {
+    const pa = a.position();
+    const pb = b.position();
+    return pa.x - pb.x || pa.y - pb.y;
+  });
+
+  const anchorSlice = cy.collection(sorted.slice(0, Math.min(8, sorted.length)));
+  cy.fit(anchorSlice, 90);
+  const currentZoom = cy.zoom();
+  if (currentZoom < 0.72) {
+    cy.zoom({ level: 0.78, renderedPosition: { x: cy.width() * 0.25, y: cy.height() * 0.3 } });
+    cy.center(cy.collection(sorted.slice(0, 3)));
+  } else if (currentZoom > 1.15) {
+    cy.zoom({ level: 1.0, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+    cy.center(anchorSlice);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function runIfCyAlive(cy: any, fn: (instance: any) => void): void {
   if (cy && !cy.destroyed()) fn(cy);
 }
