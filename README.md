@@ -28,15 +28,15 @@ Most developer analysis tools force an uncomfortable trade-off: either upload pr
 
 ## 🧩 Five Modules, One Local Workbench
 
-### 1. 🏗️ Architecture Map & Interactive Dependency Graph
-- Automatically detects architectural patterns (**Layered**, **Hexagonal**, **Microservices**, **Hybrid**, **Spaghetti**) with confidence scores.
-- Inspects directory trees, framework roles (`controller`, `service`, `repository`, `entity`, `page`, `component`, etc.), and **circular dependencies** (Tarjan SCC).
-- Interactive pan/zoom Cytoscape node graph with neighbor highlighting and health-tier filtering (`Healthy`, `Risky`, `Critical`).
+### 1. 🏗️ Architecture Map, Process Slicing & Blueprint Dependency Graph
+- Automatically discovers **business processes** (e.g., Auth/Login, Registration, Payments, Orders) in the top **Processes** navbar and slices the Architecture Map, Node Diagram, Neural Map, UML, and Health Advisor to show only that flow.
+- Detects architectural patterns (**Layered**, **Hexagonal**, **Microservices**, **Hybrid**, plus CLI/Library/Rust non-web layers) with confidence scores, framework roles, and **circular dependencies** (Tarjan SCC).
+- Clean **Blueprint Node Diagram**: horizontal file cards, orthogonal (`taxi`) edge routing, layered swimlanes, auto **Clean Edges** mode (no hairballs), upstream/downstream highlighting, and **Connected Only** isolation.
 
-### 2. 🧠 Neural Network Map (Synaptic Impact Engine)
+### 2. 🧠 Neural Network Map (Guided Synaptic Journey)
 - Models every source file as a **neuron** sized by PageRank centrality and connected by **weighted synapses** (import type, coupling strength, circularity).
-- Click any file to fire a live **impact propagation wave** (upstream & downstream blast radius) and immediately see which parts of the system shake when you edit that file.
-- Switch between **Organic** and **Layered** layouts with animated pulse trails.
+- **Guided Journey mode** arranges neurons in flow columns with barycenter ordering, directional arrows, smooth camera fly-to, and a step-by-step breadcrumb bar so you can travel across dependencies without getting lost.
+- Click any file to fire a live **impact propagation wave** (upstream & downstream blast radius) or switch between **Journey**, **Organic**, and **Layered** layouts.
 
 ### 3. 🩺 Developer Health Advisor (*Concrete Refactoring Advice*)
 - Explains **why** your project and every individual file is **Healthy (`>= 80`)**, **Risky (`50–79`)**, or **Critical (`< 50`)** with exact point-by-point deductions.
@@ -64,9 +64,9 @@ Most developer analysis tools force an uncomfortable trade-off: either upload pr
 flowchart LR
   Input["📁 Local Project Path<br/>or 🛡️ .exe / .dll / .asar"] --> API["⚡ Local NestJS API<br/>(127.0.0.1:3001)"]
   API --> Parser["🌳 Multi-Language AST Parsers<br/>& Static Binary Inspector"]
-  Parser --> Core["🧠 @analysoft/core<br/>Health · Tarjan Cycles · PageRank · Advisor · UML"]
+  Parser --> Core["🧠 @analysoft/core<br/>Health · Processes · Tarjan · Neural · Advisor · UML"]
   Core --> Web["🖥️ Next.js Visual Workbench<br/>(localhost:3000)"]
-  Web --> Views["🏗️ Map · 🕸️ Graph · 🧠 Neural<br/>🩺 Advisor · 📐 UML · 🛡️ Binary"]
+  Web --> Views["⚡ Processes · 🏗️ Map · 🕸️ Blueprint Graph<br/>🧠 Neural Journey · 🩺 Advisor · 📐 UML · 🛡️ Binary"]
 ```
 
 ---

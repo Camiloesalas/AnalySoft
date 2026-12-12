@@ -29,15 +29,15 @@ La mayoría de herramientas de análisis obligan a elegir entre subir código pr
 
 ## 🧩 Cinco Módulos, Una Sola Suite Local
 
-### 1. 🏗️ Mapa de Arquitectura y Grafo Interactivo de Dependencias
-- Detecta automáticamente el patrón arquitectónico (**Layered**, **Hexagonal**, **Microservices**, **Hybrid**, **Spaghetti**) con porcentaje de confianza.
-- Inspecciona el árbol de carpetas, roles de framework (`controller`, `service`, `repository`, `entity`, `page`, `component`, etc.) y **dependencias circulares** (Tarjan SCC).
-- Grafo interactivo con zoom, resaltado de vecinos y filtro por nivel de salud (`Sano`, `Riesgoso`, `Crítico`).
+### 1. 🏗️ Mapa de Arquitectura, Filtro por Procesos y Diagrama de Nodos Blueprint
+- Descubre automáticamente los **procesos de negocio** del proyecto (ej. Registro, Login, Pagos, Postulación) en la barra superior **Procesos** y recorta el Mapa de Arquitectura, Diagrama de Nodos, Mapa Neuronal, UML y Recomendaciones para enfocarse únicamente en ese flujo.
+- Detecta el patrón arquitectónico (**Layered**, **Hexagonal**, **Microservices**, **Hybrid**, más capas no-web como CLI/Core/Hooks/Rust) con confianza, roles de framework y **dependencias circulares** (Tarjan SCC).
+- **Diagrama de Nodos limpio (sin telarañas):** tarjetas horizontales, trazado ortogonal (`taxi`), carriles por capas, modo automático **Líneas limpias**, resaltado direccional aguas arriba/abajo y aislamiento **Solo conectados**.
 
-### 2. 🧠 Mapa Neuronal (Motor Sináptico de Impacto)
+### 2. 🧠 Mapa Neuronal (Recorrido Guiado e Impacto Sináptico)
 - Modela cada archivo como una **neurona** dimensionada por centralidad PageRank y conectada mediante **sinapsis ponderadas** (tipo de import, fuerza de acoplamiento y ciclos).
-- Haz clic en cualquier archivo para disparar una **onda de propagación de impacto** (radio de impacto aguas arriba y aguas abajo) y ver al instante qué partes del proyecto se afectan si lo modificas.
-- Alterna entre vista **Orgánica** y **Por Capas** con pulsos animados.
+- **Modo Recorrido Guiado:** ordena las neuronas por columnas de flujo (barycenter ordering), flechas direccionales, vuelo suave de cámara y barra de ruta paso a paso para navegar de un archivo a otro sin perderse.
+- Haz clic en cualquier archivo para disparar una **onda de propagación de impacto** (radio de impacto aguas arriba y aguas abajo) o alterna entre vistas **Recorrido**, **Orgánica** y **Por Capas**.
 
 ### 3. 🩺 Diagnóstico y Recomendaciones (*Feedback Real, No Alertas Genéricas*)
 - Explica **por qué** el proyecto y cada archivo es **Sano (`>= 80`)**, **Riesgoso (`50–79`)** o **Crítico (`< 50`)** mostrando el desglose exacto de puntos restados.
@@ -65,9 +65,9 @@ La mayoría de herramientas de análisis obligan a elegir entre subir código pr
 flowchart LR
   Input["📁 Ruta de Proyecto Local<br/>o 🛡️ .exe / .dll / .asar"] --> API["⚡ API Local NestJS<br/>(127.0.0.1:3001)"]
   API --> Parser["🌳 Parsers AST Multi-Lenguaje<br/>e Inspector Estático Binario"]
-  Parser --> Core["🧠 @analysoft/core<br/>Salud · Ciclos Tarjan · PageRank · Advisor · UML"]
+  Parser --> Core["🧠 @analysoft/core<br/>Salud · Procesos · Tarjan · Neuronal · Advisor · UML"]
   Core --> Web["🖥️ Interfaz Visual Next.js<br/>(localhost:3000)"]
-  Web --> Views["🏗️ Mapa · 🕸️ Grafo · 🧠 Neuronal<br/>🩺 Advisor · 📐 UML · 🛡️ Binario"]
+  Web --> Views["⚡ Procesos · 🏗️ Mapa · 🕸️ Diagrama Blueprint<br/>🧠 Neuronal · 🩺 Advisor · 📐 UML · 🛡️ Binario"]
 ```
 
 ---
