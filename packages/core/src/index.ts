@@ -22,3 +22,4 @@ export { DEFAULT_WEIGHTS } from './weights';
 export * from './neural';
 export * from './advisor';
 export * from './uml';
+export * from './processes';

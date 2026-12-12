@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { discoverProjectProcesses, sliceGraphForProcess } from '@analysoft/core';
 import type { BinaryAuditMode } from '@analysoft/types';
 import { GraphViewer } from '@/components/GraphViewer';
 import { ArchitectureMap } from '@/components/ArchitectureMap';
@@ -11,6 +12,7 @@ import { BinaryOwnershipModal } from '@/components/binary/BinaryOwnershipModal';
 import { isBinaryFilePath } from '@/components/binary/binary-path-utils';
 import { NodeDetailPanel } from '@/components/NodeDetailPanel';
 import { HeaderBar, type ViewMode } from '@/components/HeaderBar';
+import { ProcessNavBar } from '@/components/ProcessNavBar';
 import { MassiveProjectModal } from '@/components/MassiveProjectModal';
 import { ErrorState, LandingHero, LeftSidebar, LoadingState } from '@/components/PageStates';
 import { useAnalysis } from '@/hooks/useAnalysis';
@@ -35,12 +37,34 @@ export default function HomePage() {
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [leftTab, setLeftTab] = useState<LeftTab>('metrics');
   const [pendingBinaryPath, setPendingBinaryPath] = useState<string | null>(null);
+  const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
+
+  const processes = useMemo(
+    () => (graph ? discoverProjectProcesses(graph) : []),
+    [graph],
+  );
+
+  const selectedProcess = useMemo(
+    () => (selectedProcessId ? (processes.find((p) => p.id === selectedProcessId) ?? null) : null),
+    [processes, selectedProcessId],
+  );
+
+  const activeGraph = useMemo(
+    () => (graph && selectedProcess ? sliceGraphForProcess(graph, selectedProcess) : graph),
+    [graph, selectedProcess],
+  );
+
+  const activeSelectedNode = useMemo(() => {
+    if (!selectedNode || !activeGraph) return null;
+    return activeGraph.nodes.some((n) => n.id === selectedNode.id) ? selectedNode : null;
+  }, [selectedNode, activeGraph]);
 
   const handleAnalyzeEntry = async (inputPath: string) => {
     if (isBinaryFilePath(inputPath)) {
       setPendingBinaryPath(inputPath);
       return;
     }
+    setSelectedProcessId(null);
     if (viewMode === 'binary') setViewMode('map');
     await handleAnalyze(inputPath);
   };
@@ -49,6 +73,7 @@ export default function HomePage() {
     if (!pendingBinaryPath) return;
     const target = pendingBinaryPath;
     setPendingBinaryPath(null);
+    setSelectedProcessId(null);
     const ok = await handleAnalyzeBinary(target, mode);
     if (ok) setViewMode('binary');
   };
@@ -63,13 +88,22 @@ export default function HomePage() {
         onViewModeChange={setViewMode}
       />
 
+      {graph && processes.length > 0 && (
+        <ProcessNavBar
+          processes={processes}
+          selectedProcessId={selectedProcess?.id ?? null}
+          onSelectProcess={setSelectedProcessId}
+          totalFilesCount={graph.nodes.length}
+        />
+      )}
+
       <main className="flex flex-1 overflow-hidden">
-        {graph && (
+        {activeGraph && (
           <LeftSidebar
-            graph={graph}
+            graph={activeGraph}
             leftTab={leftTab}
             onTabChange={setLeftTab}
-            selectedNodeId={selectedNode?.id ?? null}
+            selectedNodeId={activeSelectedNode?.id ?? null}
             onSelectNode={setSelectedNode}
           />
         )}
@@ -79,44 +113,44 @@ export default function HomePage() {
           {isAnalyzing && <LoadingState />}
           {error && <ErrorState message={error} onRetry={() => setError(null)} />}
 
-          {graph && (
+          {activeGraph && (
             <div className="absolute inset-0">
               {viewMode === 'map' && (
                 <ArchitectureMap
-                  nodes={graph.nodes}
-                  edges={graph.edges}
-                  selectedNodeId={selectedNode?.id ?? null}
+                  nodes={activeGraph.nodes}
+                  edges={activeGraph.edges}
+                  selectedNodeId={activeSelectedNode?.id ?? null}
                   onSelectNode={setSelectedNode}
                 />
               )}
               {viewMode === 'graph' && (
                 <GraphViewer
-                  graph={graph}
+                  graph={activeGraph}
                   onNodeSelect={setSelectedNode}
-                  selectedNodeId={selectedNode?.id ?? null}
+                  selectedNodeId={activeSelectedNode?.id ?? null}
                 />
               )}
               {viewMode === 'neural' && (
                 <NeuralMapViewer
-                  graph={graph}
-                  selectedNodeId={selectedNode?.id ?? null}
+                  graph={activeGraph}
+                  selectedNodeId={activeSelectedNode?.id ?? null}
                   onSelectNode={setSelectedNode}
                   isActive={true}
                 />
               )}
               {viewMode === 'uml' && (
                 <UmlDiagramViewer
-                  graph={graph}
-                  selectedNodeId={selectedNode?.id ?? null}
+                  graph={activeGraph}
+                  selectedNodeId={activeSelectedNode?.id ?? null}
                   onSelectNode={setSelectedNode}
                 />
               )}
-              {viewMode === 'binary' && graph.binaryAudit && (
+              {viewMode === 'binary' && activeGraph.binaryAudit && (
                 <BinaryAuditView
-                  report={graph.binaryAudit}
-                  nodes={graph.nodes}
+                  report={activeGraph.binaryAudit}
+                  nodes={activeGraph.nodes}
                   binaryPath={binaryTarget?.binaryPath ?? null}
-                  binaryMode={binaryTarget?.mode ?? graph.binaryAudit.mode}
+                  binaryMode={binaryTarget?.mode ?? activeGraph.binaryAudit.mode}
                   onOpenNeuralMap={() => setViewMode('neural')}
                 />
               )}
@@ -124,11 +158,11 @@ export default function HomePage() {
           )}
         </section>
 
-        {selectedNode && graph && (
+        {activeSelectedNode && activeGraph && (
           <aside className="w-96 glass border-l border-indigo-900/20 overflow-y-auto flex-shrink-0 z-10">
             <NodeDetailPanel
-              node={selectedNode}
-              graph={graph}
+              node={activeSelectedNode}
+              graph={activeGraph}
               onSelectNode={setSelectedNode}
               onClose={() => setSelectedNode(null)}
             />
