@@ -126,7 +126,7 @@ export interface NodeMetrics {
 export interface GraphEdge {
   source: string;
   target: string;
-  type: 'import' | 'require' | 'dynamic-import';
+  type: 'import' | 'require' | 'dynamic-import' | 'type-import';
   importedSymbols: string[];
   /** True if this specific edge is part of a circular dependency */
   isCircular: boolean;

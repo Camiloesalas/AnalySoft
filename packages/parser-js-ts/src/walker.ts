@@ -65,6 +65,8 @@ export const DEFAULT_FIXTURE_IGNORE_GLOBS = [
   '**/demo/**',
   '**/benches/**',
   '**/benchmarks/**',
+  '**/migrations/**',
+  '**/migration/**',
 ];
 
 export const DEFAULT_IGNORE_GLOBS = [

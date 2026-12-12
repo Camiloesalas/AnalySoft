@@ -127,6 +127,40 @@ const JS_BRANCH_NODES = new Set([
   'switch_case',
 ]);
 
+const TS_TYPE_ONLY_DECLS = new Set([
+  'type_alias_declaration',
+  'interface_declaration',
+  'ambient_declaration',
+  'internal_module',
+]);
+
+function isTypeOnlyTypeScriptProgram(root: Parser.SyntaxNode): boolean {
+  let hasTypeDecl = false;
+  for (const stmt of root.namedChildren) {
+    if (stmt.type === 'comment' || stmt.type === 'import_statement' || stmt.type === 'empty_statement') {
+      continue;
+    }
+    if (TS_TYPE_ONLY_DECLS.has(stmt.type)) {
+      hasTypeDecl = true;
+      continue;
+    }
+    if (stmt.type === 'export_statement') {
+      const isExplicitTypeExport = stmt.children.some((c) => !c.isNamed && c.type === 'type');
+      if (isExplicitTypeExport) {
+        hasTypeDecl = true;
+        continue;
+      }
+      const decl = stmt.childForFieldName('declaration');
+      if (decl && TS_TYPE_ONLY_DECLS.has(decl.type)) {
+        hasTypeDecl = true;
+        continue;
+      }
+    }
+    return false;
+  }
+  return hasTypeDecl;
+}
+
 export function parseSourceFile(absolutePath: string, projectRoot: string): ParsedFile | null {
   const language = detectLanguage(absolutePath);
   if (!language) return null;
@@ -177,6 +211,15 @@ export function parseSourceFile(absolutePath: string, projectRoot: string): Pars
   };
 
   traverse(tree.walk());
+
+  // TypeScript elides all imports in files that declare exclusively types/interfaces
+  if ((language === 'ts' || language === 'tsx') && isTypeOnlyTypeScriptProgram(tree.rootNode)) {
+    for (const imp of rawImports) {
+      if (imp.edgeType === 'import' || imp.edgeType === undefined) {
+        imp.edgeType = 'type-import';
+      }
+    }
+  }
 
   const ccSummary = summarizeFunctionComplexities(functionCCs, topLevelCC, totalBranches, 'ast-function');
 

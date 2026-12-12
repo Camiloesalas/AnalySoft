@@ -50,7 +50,19 @@ const NON_WEB_RULES: GenericRule[] = [
   },
   // Core / Domain / Models / Types
   {
-    patterns: ['**/domain/**', 'domain/**', '**/core/**', 'core/**', '**/models/**', '**/types/**', '**/schemas/**'],
+    patterns: [
+      '**/domain/**',
+      'domain/**',
+      '**/core/**',
+      'core/**',
+      '**/cores/**',
+      'cores/**',
+      '**/models/**',
+      '**/types/**',
+      '**/schema/**',
+      'schema/**',
+      '**/schemas/**',
+    ],
     role: 'entity',
     layer: 'domain',
   },
@@ -61,7 +73,7 @@ const NON_WEB_RULES: GenericRule[] = [
     layer: 'infrastructure',
   },
   {
-    patterns: ['**/storage/**', '**/db/**', '**/cache/**', '**/migrations/**'],
+    patterns: ['**/storage/**', '**/db/**', '**/cache/**'],
     role: 'repository',
     layer: 'infrastructure',
   },

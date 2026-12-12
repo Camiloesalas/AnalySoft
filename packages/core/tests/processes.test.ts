@@ -174,4 +174,80 @@ describe('Process Discovery & Graph Slicing', () => {
     };
     expect(discoverProjectProcesses(emptyGraph)).toEqual([]);
   });
+
+  it('stops process expansion at shared base hubs, type-only imports, and ignores tooling/fixture entrypoints', () => {
+    const extraRepos = Array.from({ length: 16 }, (_, i) =>
+      makeNode({
+        id: `src/repositories/extra-${i}.repository.ts`,
+        frameworkRole: 'repository',
+        layer: 'infrastructure',
+      }),
+    );
+
+    const nodes: GraphNode[] = [
+      makeNode({ id: 'src/controllers/album.controller.ts', frameworkRole: 'controller', layer: 'presentation' }),
+      makeNode({ id: 'src/services/album.service.ts', frameworkRole: 'service', layer: 'application' }),
+      makeNode({ id: 'src/repositories/album.repository.ts', frameworkRole: 'repository', layer: 'infrastructure' }),
+      makeNode({ id: 'src/controllers/payment.controller.ts', frameworkRole: 'controller', layer: 'presentation' }),
+      makeNode({ id: 'src/services/payment.service.ts', frameworkRole: 'service', layer: 'application' }),
+      makeNode({ id: 'src/repositories/payment.repository.ts', frameworkRole: 'repository', layer: 'infrastructure' }),
+      // Shared base service that wires 16 unrelated repositories (like Immich's base.service.ts)
+      makeNode({ id: 'src/services/base.service.ts', frameworkRole: 'service', layer: 'application' }),
+      // Pure types file linked via type-import
+      makeNode({ id: 'src/types.ts', frameworkRole: 'unclassified', layer: null }),
+      // Tooling/fixture CLI scripts that should NOT show up as business processes
+      makeNode({ id: 'src/bin/sync-open-api.ts', frameworkRole: 'cli', layer: 'presentation' }),
+      makeNode({ id: 'src/bin/metadata-fixtures.ts', frameworkRole: 'cli', layer: 'presentation' }),
+      ...extraRepos,
+    ];
+
+    const edges: ProjectGraph['edges'] = [
+      { source: 'src/controllers/album.controller.ts', target: 'src/services/album.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/services/album.service.ts', target: 'src/repositories/album.repository.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/services/album.service.ts', target: 'src/services/base.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/services/album.service.ts', target: 'src/types.ts', type: 'type-import', importedSymbols: [], isCircular: false },
+      { source: 'src/types.ts', target: 'src/repositories/payment.repository.ts', type: 'type-import', importedSymbols: [], isCircular: false },
+      { source: 'src/controllers/payment.controller.ts', target: 'src/services/payment.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/services/payment.service.ts', target: 'src/repositories/payment.repository.ts', type: 'import', importedSymbols: [], isCircular: false },
+      { source: 'src/services/payment.service.ts', target: 'src/services/base.service.ts', type: 'import', importedSymbols: [], isCircular: false },
+      ...extraRepos.map((repo) => ({
+        source: 'src/services/base.service.ts',
+        target: repo.id,
+        type: 'import' as const,
+        importedSymbols: [],
+        isCircular: false,
+      })),
+    ];
+
+    const graph: ProjectGraph = {
+      schemaVersion: '1.0.0',
+      meta: {
+        projectName: 'HubHeavyApp',
+        generatedAt: '2026-12-12T00:00:00.000Z',
+        detectedFrameworks: ['nestjs'],
+        detectedArchitecture: 'layered',
+        architectureConfidence: 85,
+        overallHealthScore: calculateOverallHealthScore(nodes),
+        parseErrors: [],
+      },
+      nodes,
+      edges,
+    };
+
+    const processes = discoverProjectProcesses(graph);
+    const ids = processes.map((p) => p.id);
+    expect(ids).toContain('album');
+    expect(ids).toContain('payment');
+    expect(ids).not.toContain('sync-open-api');
+    expect(ids).not.toContain('metadata-fixtures');
+
+    const album = processes.find((p) => p.id === 'album')!;
+    expect(album.nodeIds).toContain('src/controllers/album.controller.ts');
+    expect(album.nodeIds).toContain('src/services/album.service.ts');
+    expect(album.nodeIds).toContain('src/repositories/album.repository.ts');
+    // base.service.ts and types.ts appear as boundary leaves, WITHOUT dragging in the 16 unrelated repos or payment.repository.ts
+    expect(album.nodeIds).not.toContain('src/repositories/extra-0.repository.ts');
+    expect(album.nodeIds).not.toContain('src/repositories/payment.repository.ts');
+    expect(album.fileCount).toBeLessThanOrEqual(6);
+  });
 });

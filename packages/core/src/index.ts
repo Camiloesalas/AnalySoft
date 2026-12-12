@@ -9,6 +9,7 @@ export {
   computeComplexityPenalty,
   getComplexityDensity,
   getProductionDependents,
+  isDeclarativeContractNode,
   isGodObjectNode,
   HEALTHY_MAX_FUNCTION_CC,
 } from './health-scorer';

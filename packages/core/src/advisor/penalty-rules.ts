@@ -7,6 +7,7 @@ import {
   getProductionDependents,
   HEALTHY_FALLBACK_DENSITY,
   HEALTHY_MAX_FUNCTION_CC,
+  isDeclarativeContractNode,
   isDiscountedComplexityNode,
 } from '../health-scorer';
 import type { PenaltyBreakdown } from './advisor-types';
@@ -67,6 +68,7 @@ export function buildFanInPenalty(
   node: GraphNode,
   weights: ScoringWeights,
 ): PenaltyBreakdown | null {
+  if (isDeclarativeContractNode(node)) return null;
   const prodDeps = getProductionDependents(node);
   if (prodDeps <= 10) return null;
   const points = Math.min(weights.fanInCap, (prodDeps - 10) * weights.fanInMultiplier);

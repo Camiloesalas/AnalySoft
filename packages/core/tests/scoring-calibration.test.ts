@@ -134,5 +134,65 @@ describe('Per-function CC & productionDependents scoring calibration', () => {
     expect(isGodObjectNode(heavilyTested)).toBe(false);
     expect(calculateHealthScore(heavilyTested, DEFAULT_WEIGHTS)).toBe(100);
   });
+
+  it('exempts low-complexity declarative contracts (enum.ts, types.ts, constants.ts, DTOs) from God Object and fan-in penalties', () => {
+    const enumFile = makeNode({
+      id: 'src/enum.ts',
+      frameworkRole: 'unclassified',
+      layer: null,
+      loc: 1387,
+      metrics: {
+        fanIn: 223,
+        fanOut: 0,
+        productionDependents: 223,
+        testDependents: 132,
+        cyclomaticComplexity: 1,
+        maxFunctionCC: 1,
+        ccMeasurementMode: 'ast-function',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(enumFile)).toBe(false);
+    expect(calculateHealthScore(enumFile, DEFAULT_WEIGHTS)).toBe(100);
+    expect(computePenaltyBreakdown(enumFile, DEFAULT_WEIGHTS)).toHaveLength(0);
+
+    const dtoFile = makeNode({
+      id: 'src/dtos/config.dto.ts',
+      frameworkRole: 'dto',
+      layer: 'presentation',
+      loc: 945,
+      metrics: {
+        fanIn: 27,
+        fanOut: 2,
+        productionDependents: 27,
+        cyclomaticComplexity: 4,
+        maxFunctionCC: 4,
+        ccMeasurementMode: 'ast-function',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(dtoFile)).toBe(false);
+    expect(calculateHealthScore(dtoFile, DEFAULT_WEIGHTS)).toBe(100);
+
+    // If someone puts complex control flow (maxCC > 5) inside types.ts, it is NOT exempt
+    const complexTypesFile = makeNode({
+      id: 'src/types.ts',
+      frameworkRole: 'unclassified',
+      layer: null,
+      loc: 420,
+      metrics: {
+        fanIn: 25,
+        fanOut: 2,
+        productionDependents: 25,
+        cyclomaticComplexity: 18,
+        maxFunctionCC: 18,
+        highComplexityFunctionsCount: 1,
+        ccMeasurementMode: 'ast-function',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(complexTypesFile)).toBe(true);
+    expect(calculateHealthScore(complexTypesFile, DEFAULT_WEIGHTS)).toBeLessThan(80);
+  });
 });
 

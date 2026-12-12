@@ -43,15 +43,53 @@ export function extractExportName(node: Parser.SyntaxNode, exports: string[]): v
   if (nameNode) exports.push(nameNode.text);
 }
 
+function isTypeOnlyImportOrExport(node: Parser.SyntaxNode): boolean {
+  // Top-level `import type ...` or `export type ...`
+  if (node.children.some((c) => !c.isNamed && c.type === 'type')) {
+    return true;
+  }
+
+  // `import { type A, type B } from '...'` with no default or namespace value binding
+  if (node.type === 'import_statement') {
+    const clause = node.namedChildren.find((c) => c.type === 'import_clause');
+    if (!clause) return false;
+    const namedImports = clause.namedChildren.find((c) => c.type === 'named_imports');
+    if (!namedImports) return false;
+    const hasValueBinding = clause.namedChildren.some(
+      (c) => c.type === 'identifier' || c.type === 'namespace_import',
+    );
+    if (hasValueBinding) return false;
+    const specifiers = namedImports.namedChildren.filter((c) => c.type === 'import_specifier');
+    return (
+      specifiers.length > 0 &&
+      specifiers.every((spec) => spec.children.some((c) => !c.isNamed && c.type === 'type'))
+    );
+  }
+
+  // `export { type A, type B } from '...'`
+  if (node.type === 'export_statement') {
+    const exportClause = node.namedChildren.find((c) => c.type === 'export_clause');
+    if (!exportClause) return false;
+    const specifiers = exportClause.namedChildren.filter((c) => c.type === 'export_specifier');
+    return (
+      specifiers.length > 0 &&
+      specifiers.every((spec) => spec.children.some((c) => !c.isNamed && c.type === 'type'))
+    );
+  }
+
+  return false;
+}
+
 export function extractImportSpecifier(node: Parser.SyntaxNode, rawImports: RawImport[]): void {
   if (node.type === 'import_statement' || node.type === 'export_statement') {
     const sourceNode = node.childForFieldName('source');
     if (sourceNode?.type === 'string') {
+      const typeOnly = isTypeOnlyImportOrExport(node);
       rawImports.push({
         specifier: sourceNode.text.slice(1, -1),
         importedSymbols: [],
         isDynamic: false,
-        edgeType: 'import',
+        edgeType: typeOnly ? 'type-import' : 'import',
       });
     }
     return;

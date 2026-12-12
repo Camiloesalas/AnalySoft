@@ -10,6 +10,8 @@ export function detectGraphCycles(nodes: GraphNode[], edges: GraphEdge[]): void 
   }
 
   for (const edge of edges) {
+    // Type-only imports are erased at compile time and cannot form runtime circular dependencies
+    if (edge.type === 'type-import') continue;
     if (
       edge.source !== edge.target &&
       graph.hasNode(edge.source) &&
@@ -34,6 +36,10 @@ export function detectGraphCycles(nodes: GraphNode[], edges: GraphEdge[]): void 
   }
 
   for (const edge of edges) {
+    if (edge.type === 'type-import') {
+      edge.isCircular = false;
+      continue;
+    }
     const sourceSCC = componentByNode.get(edge.source);
     edge.isCircular = Boolean(
       sourceSCC && sourceSCC === componentByNode.get(edge.target) && sourceSCC.length > 1,

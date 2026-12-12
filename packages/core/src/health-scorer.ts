@@ -19,11 +19,29 @@ export function isDiscountedComplexityNode(node: GraphNode): boolean {
   return uiOrParser || uiLang || parserPath;
 }
 
+export const DECLARATIVE_CONTRACT_MAX_CC = 5;
+
+const DECLARATIVE_ROLES = new Set(['dto', 'entity', 'config']);
+const DECLARATIVE_PATH_RE =
+  /(?:^|\/)(?:types?|enums?|constants?|interfaces?|contracts?|decorators?)\.[^/]+$|(?:\.(?:dto|enum|enums|types?|interface|interfaces|constants?|table|schema|model)\.[^/]+$)|(?:^|\/)schemas?\/index\.[^/]+$/i;
+
+/**
+ * Purely declarative / shared-contract files (enums, types, constants, DTOs, schemas, decorators)
+ * with low cyclomatic complexity are meant to be widely imported and are not logic God Objects.
+ */
+export function isDeclarativeContractNode(node: GraphNode): boolean {
+  const maxCC = node.metrics.maxFunctionCC ?? node.metrics.cyclomaticComplexity;
+  if (maxCC > DECLARATIVE_CONTRACT_MAX_CC) return false;
+  if (node.frameworkRole && DECLARATIVE_ROLES.has(node.frameworkRole)) return true;
+  return DECLARATIVE_PATH_RE.test(node.id.replace(/\\/g, '/'));
+}
+
 export function getProductionDependents(node: GraphNode): number {
   return node.metrics.productionDependents ?? node.metrics.fanIn;
 }
 
 export function isGodObjectNode(node: GraphNode): boolean {
+  if (isDeclarativeContractNode(node)) return false;
   return node.loc > 300 && getProductionDependents(node) > 10;
 }
 
@@ -68,7 +86,9 @@ function computeCyclePenalty(cycleLength: number, weights: ScoringWeights): numb
   );
 }
 
-function computeFanInPenalty(prodDependents: number, weights: ScoringWeights): number {
+function computeFanInPenalty(node: GraphNode, weights: ScoringWeights): number {
+  if (isDeclarativeContractNode(node)) return 0;
+  const prodDependents = getProductionDependents(node);
   return Math.min(weights.fanInCap, Math.max(0, prodDependents - 10) * weights.fanInMultiplier);
 }
 
@@ -77,6 +97,7 @@ function computeGodObjectPenalty(node: GraphNode, weights: ScoringWeights): numb
 }
 
 function computeDomainInstabilityPenalty(node: GraphNode, weights: ScoringWeights): number {
+  if (isDeclarativeContractNode(node)) return 0;
   return node.layer === 'domain' && getProductionDependents(node) > 15
     ? weights.domainInstabilityPenalty
     : 0;
@@ -86,12 +107,11 @@ export function calculateHealthScore(
   node: GraphNode,
   weights: ScoringWeights = DEFAULT_WEIGHTS,
 ): number {
-  const prodDeps = getProductionDependents(node);
   const raw =
     100 -
     computeComplexityPenalty(node, weights) -
     computeCyclePenalty(node.metrics.cycleLength, weights) -
-    computeFanInPenalty(prodDeps, weights) -
+    computeFanInPenalty(node, weights) -
     computeGodObjectPenalty(node, weights) -
     computeDomainInstabilityPenalty(node, weights);
 

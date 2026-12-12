@@ -111,8 +111,14 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
       if (!targetNode || targetNode.id === sourceNode.id) continue;
 
       const pairKey = `${sourceNode.id}->${targetNode.id}`;
+      const incomingType: GraphEdge['type'] =
+        rawImport.edgeType ?? (rawImport.isDynamic ? 'dynamic-import' : 'import');
       const existing = edgeByPair.get(pairKey);
       if (existing) {
+        // Runtime imports always take precedence over compile-time type-only imports
+        if (existing.type === 'type-import' && incomingType !== 'type-import') {
+          existing.type = incomingType;
+        }
         for (const sym of rawImport.importedSymbols) {
           if (!existing.importedSymbols.includes(sym)) existing.importedSymbols.push(sym);
         }
@@ -122,7 +128,7 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
       const edge: GraphEdge = {
         source: sourceNode.id,
         target: targetNode.id,
-        type: rawImport.edgeType ?? (rawImport.isDynamic ? 'dynamic-import' : 'import'),
+        type: incomingType,
         importedSymbols: [...rawImport.importedSymbols],
         isCircular: false,
       };

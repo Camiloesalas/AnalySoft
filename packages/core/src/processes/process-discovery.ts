@@ -1,6 +1,6 @@
 import type { ArchitectureLayer, GraphNode, ProjectGraph } from '@analysoft/types';
 import { detectArchitecture } from '../architecture-detector';
-import { calculateOverallHealthScore } from '../health-scorer';
+import { calculateOverallHealthScore, getProductionDependents } from '../health-scorer';
 import {
   extractFeatureDirectory,
   extractProcessSlug,
@@ -22,18 +22,38 @@ const ENTRY_ROLES = new Set([
 const ENTRY_PATH_RE =
   /(?:^|\/)(?:[^/]+\.(?:controller|route|router|handler|endpoint|page|screen|command|use-?case)|route|page|controller|handler)\.[^/]+$/i;
 
+const NON_BUSINESS_ENTRYPOINT_RE =
+  /(?:^|[/._-])(?:fixtures?|mocks?|seed(?:er|s)?|migrate|migrations?|openapi|open-api|swagger|codegen|benchmarks?|e2e)(?:[/._-]|$)/i;
+
+const SHARED_BARRIER_FILE_RE =
+  /(?:^|\/)(?:base\.[^/]+|abstract\.[^/]+|app\.module\.[^/]+|index\.[^/]+|types?\.[^/]+|enums?\.[^/]+|constants?\.[^/]+|decorators?\.[^/]+|database\.[^/]+|schema\.[^/]+)$/i;
+
+const SHARED_HUB_FANOUT_LIMIT = 12;
+const SHARED_HUB_MIN_FANIN = 12;
+
 function isProcessEntrypoint(node: GraphNode): boolean {
+  const normalized = node.id.replace(/\\/g, '/');
+  if (NON_BUSINESS_ENTRYPOINT_RE.test(normalized)) return false;
   if (node.frameworkRole && ENTRY_ROLES.has(node.frameworkRole)) return true;
-  return ENTRY_PATH_RE.test(node.id);
+  return ENTRY_PATH_RE.test(normalized);
 }
 
-function buildOutgoingAdjacency(graph: ProjectGraph): Map<string, string[]> {
-  const outgoing = new Map<string, string[]>();
+interface OutgoingLink {
+  target: string;
+  isTypeOnly: boolean;
+}
+
+function buildOutgoingAdjacency(graph: ProjectGraph): Map<string, OutgoingLink[]> {
+  const outgoing = new Map<string, OutgoingLink[]>();
   for (const edge of graph.edges) {
     if (edge.source === edge.target) continue;
+    const link: OutgoingLink = {
+      target: edge.target,
+      isTypeOnly: edge.type === 'type-import',
+    };
     const list = outgoing.get(edge.source);
-    if (list) list.push(edge.target);
-    else outgoing.set(edge.source, [edge.target]);
+    if (list) list.push(link);
+    else outgoing.set(edge.source, [link]);
   }
   return outgoing;
 }
@@ -84,11 +104,40 @@ const SHARED_SUPPORT_ROLES = new Set([
   'middleware',
 ]);
 
+function isSharedTraversalBarrier(
+  node: GraphNode,
+  slug: string,
+  allProcessSlugs: ReadonlySet<string>,
+  outgoing: Map<string, OutgoingLink[]>,
+  totalNodes: number,
+): boolean {
+  const normalized = node.id.replace(/\\/g, '/');
+  if (node.frameworkRole === 'module' || node.frameworkRole === 'bootstrap') return true;
+  if (SHARED_BARRIER_FILE_RE.test(normalized)) return true;
+
+  const nodeSlug = extractProcessSlug(normalized);
+  if (nodeSlug === slug) return false;
+
+  // Cross-process service boundary: show the called service as a leaf, don't absorb its entire domain
+  if (node.frameworkRole === 'service' && nodeSlug && allProcessSlugs.has(nodeSlug)) {
+    return true;
+  }
+
+  const outCount = outgoing.get(node.id)?.length ?? 0;
+  if (outCount >= SHARED_HUB_FANOUT_LIMIT) return true;
+
+  const fanInThreshold = Math.max(SHARED_HUB_MIN_FANIN, Math.floor(totalNodes * 0.08));
+  if (getProductionDependents(node) >= fanInThreshold) return true;
+
+  return false;
+}
+
 function traceProcessNodeIds(
   slug: string,
   seeds: GraphNode[],
+  allProcessSlugs: ReadonlySet<string>,
   graph: ProjectGraph,
-  outgoing: Map<string, string[]>,
+  outgoing: Map<string, OutgoingLink[]>,
   maxDepth: number,
 ): string[] {
   const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -128,16 +177,27 @@ function traceProcessNodeIds(
   }
 
   // 2. Downstream BFS from entrypoints to capture services, repositories, entities, and helpers
+  //    Shared hubs, base classes, type-only imports, and other processes' services are included
+  //    as terminal boundary leaves without expanding further into unrelated domains.
   while (queue.length > 0) {
     const current = queue.shift()!;
     if (current.depth >= maxDepth) continue;
-    for (const nextId of outgoing.get(current.id) ?? []) {
+    for (const link of outgoing.get(current.id) ?? []) {
+      const nextId = link.target;
       if (included.has(nextId)) continue;
       const nextNode = nodeMap.get(nextId);
       if (!nextNode) continue;
       // Do not jump into an unrelated process's entrypoint
       if (isProcessEntrypoint(nextNode) && extractProcessSlug(nextNode.id) !== slug) continue;
+
       included.add(nextId);
+
+      // Stop traversal at compile-time type-only edges or shared hub / cross-process boundaries
+      if (link.isTypeOnly) continue;
+      if (isSharedTraversalBarrier(nextNode, slug, allProcessSlugs, outgoing, graph.nodes.length)) {
+        continue;
+      }
+
       queue.push({ id: nextId, depth: current.depth + 1 });
     }
   }
@@ -161,12 +221,13 @@ export function discoverProjectProcesses(
   const outgoing = buildOutgoingAdjacency(graph);
   const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
   const seedGroups = collectSeedGroups(graph);
+  const allProcessSlugs = new Set(seedGroups.keys());
 
   const rawProcesses: Omit<ProjectProcess, 'index'>[] = [];
   const seenSignatures = new Set<string>();
 
   for (const [slug, seeds] of seedGroups.entries()) {
-    const nodeIds = traceProcessNodeIds(slug, seeds, graph, outgoing, maxDepth);
+    const nodeIds = traceProcessNodeIds(slug, seeds, allProcessSlugs, graph, outgoing, maxDepth);
     if (nodeIds.length === 0) continue;
 
     // Skip trivial 1-file processes when the project has richer multi-file flows unless project is tiny

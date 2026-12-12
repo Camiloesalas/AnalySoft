@@ -1,5 +1,9 @@
 import type { GraphNode, ScoringWeights } from '@analysoft/types';
-import { getProductionDependents, isGodObjectNode } from '../health-scorer';
+import {
+  getProductionDependents,
+  isDeclarativeContractNode,
+  isGodObjectNode,
+} from '../health-scorer';
 import { DEFAULT_WEIGHTS } from '../weights';
 import type { HealthVerdict, PenaltyBreakdown } from './advisor-types';
 import { buildComplexityPenalty, buildCyclePenalty, buildFanInPenalty } from './penalty-rules';
@@ -26,7 +30,7 @@ function buildStructuralPenalties(node: GraphNode, weights: ScoringWeights): Pen
       suggestion: `Separa responsabilidades en submódulos por dominio (< 250 LOC) para eliminar la penalización de -${weights.godObjectPenalty} pts.`,
     });
   }
-  if (node.layer === 'domain' && prodDeps > 15) {
+  if (!isDeclarativeContractNode(node) && node.layer === 'domain' && prodDeps > 15) {
     items.push({
       factor: 'domainInstability',
       label: `Inestabilidad en Dominio (${prodDeps} dep. prod.)`,

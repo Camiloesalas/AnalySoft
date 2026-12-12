@@ -297,5 +297,79 @@ describe('Analysis & scoring accuracy regressions (P0 / P1 / P2)', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('marks TypeScript import type and pure-type file imports as type-import and excludes them from runtime circular cycles', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'analysoft-type-cycles-'));
+    try {
+      writeFile(tmpRoot, 'package.json', '{"name":"type-cycle-test"}');
+      // decorators.ts uses `import type` to database.ts
+      writeFile(
+        tmpRoot,
+        'src/decorators.ts',
+        [
+          `import type { DbHandle } from './database';`,
+          `export function Tracked(_handle?: DbHandle) { return true; }`,
+        ].join('\n'),
+      );
+      // database.ts uses `import type` to types.ts and runtime import to decorators.ts
+      writeFile(
+        tmpRoot,
+        'src/database.ts',
+        [
+          `import type { UserMeta } from './types';`,
+          `import { Tracked } from './decorators';`,
+          `export class DbHandle { run(_m?: UserMeta) { return Tracked(); } }`,
+        ].join('\n'),
+      );
+      // types.ts is a pure-type file importing from database.ts without `type` keyword (elided by tsc)
+      writeFile(
+        tmpRoot,
+        'src/types.ts',
+        [
+          `import { DbHandle } from './database';`,
+          `export type UserMeta = { handle?: DbHandle; id: string };`,
+        ].join('\n'),
+      );
+      // Database migration file must be excluded from production scoring by default
+      writeFile(
+        tmpRoot,
+        'src/schema/migrations/1700000000000-Init.ts',
+        `export function up() { return 'ok'; }\n`,
+      );
+
+      const result = await parseProject({ projectRoot: tmpRoot });
+      detectGraphCycles(result.nodes, result.edges);
+
+      const nodeIds = result.nodes.map((n) => n.id);
+      expect(nodeIds).not.toContain('src/schema/migrations/1700000000000-Init.ts');
+
+      const decToDb = result.edges.find(
+        (e) => e.source === 'src/decorators.ts' && e.target === 'src/database.ts',
+      );
+      const dbToTypes = result.edges.find(
+        (e) => e.source === 'src/database.ts' && e.target === 'src/types.ts',
+      );
+      const typesToDb = result.edges.find(
+        (e) => e.source === 'src/types.ts' && e.target === 'src/database.ts',
+      );
+      const dbToDec = result.edges.find(
+        (e) => e.source === 'src/database.ts' && e.target === 'src/decorators.ts',
+      );
+
+      expect(decToDb?.type).toBe('type-import');
+      expect(dbToTypes?.type).toBe('type-import');
+      expect(typesToDb?.type).toBe('type-import');
+      expect(dbToDec?.type).toBe('import');
+
+      // Zero runtime cycles!
+      expect(result.edges.some((e) => e.isCircular)).toBe(false);
+      for (const n of result.nodes) {
+        expect(n.metrics.cycleLength).toBe(1);
+        expect(calculateHealthScore(n)).toBe(100);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 

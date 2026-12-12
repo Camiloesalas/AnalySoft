@@ -66,6 +66,8 @@ const NESTJS_RULES: NestjsRule[] = [
   { suffix: '.service.ts', role: 'service', layer: 'application' },
   { suffix: '.repository.ts', role: 'repository', layer: 'infrastructure' },
   { suffix: '.entity.ts', role: 'entity', layer: 'domain' },
+  { suffix: '.table.ts', role: 'entity', layer: 'domain' },
+  { suffix: '.core.ts', role: 'entity', layer: 'domain' },
   { suffix: '.dto.ts', role: 'dto', layer: 'presentation' },
   { suffix: '.guard.ts', role: 'guard', layer: 'infrastructure' },
   { suffix: '.interceptor.ts', role: 'interceptor', layer: 'infrastructure' },

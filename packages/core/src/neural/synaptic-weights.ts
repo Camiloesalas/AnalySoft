@@ -5,6 +5,7 @@ const EDGE_TYPE_BASE_WEIGHT: Record<GraphEdge['type'], number> = {
   import: 1.0,
   require: 0.9,
   'dynamic-import': 0.65,
+  'type-import': 0.35,
 };
 
 const LAYER_ORDER: Record<Exclude<ArchitectureLayer, null>, number> = {
