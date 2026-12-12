@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { ProjectGraph, GraphNode } from '@analysoft/types';
 import { getCytoscapeStylesheet } from './graph-stylesheet';
 import { buildCytoscapeElements } from './graph-elements-builder';
@@ -20,20 +20,53 @@ interface GraphViewerProps {
   selectedNodeId: string | null;
 }
 
+const DENSE_EDGE_THRESHOLD = 35;
+
 export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cyRef = useRef<any>(null);
   const selectedNodeRef = useRef<string | null>(selectedNodeId);
-  const [layout, setLayout] = useState<GraphLayoutName>('dagre');
-  const [viewMode, setViewMode] = useState<GraphViewMode>('grouped');
+
+  const [layout, setLayout] = useState<GraphLayoutName>('dagre-lr');
+  const [viewMode, setViewMode] = useState<GraphViewMode>('flow');
+  const [cleanEdgesOverride, setCleanEdgesOverride] = useState<boolean | null>(null);
+  const [focusNeighborsOnly, setFocusNeighborsOnly] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
   const { filterTier, filterRole, setFilterTier, applyFilter } = useNodeFilter();
 
   useEffect(() => {
     selectedNodeRef.current = selectedNodeId;
   }, [selectedNodeId]);
+
+  const effectiveFocusOnly = focusNeighborsOnly && Boolean(selectedNodeId);
+
+  const { visibleNodes, visibleEdgesCount } = useMemo(() => {
+    const baseNodes = applyFilter(graph.nodes);
+    let nodes = baseNodes;
+
+    if (effectiveFocusOnly && selectedNodeId) {
+      const neighborIds = new Set<string>([selectedNodeId]);
+      for (const edge of graph.edges) {
+        if (edge.source === selectedNodeId) neighborIds.add(edge.target);
+        if (edge.target === selectedNodeId) neighborIds.add(edge.source);
+      }
+      const focused = baseNodes.filter((n) => neighborIds.has(n.id));
+      if (focused.length > 0) nodes = focused;
+    }
+
+    const idSet = new Set(nodes.map((n) => n.id));
+    const edgeCount = graph.edges.filter(
+      (e) => e.source !== e.target && idSet.has(e.source) && idSet.has(e.target),
+    ).length;
+
+    return { visibleNodes: nodes, visibleEdgesCount: edgeCount };
+  }, [graph, applyFilter, effectiveFocusOnly, selectedNodeId]);
+
+  const cleanEdges = cleanEdgesOverride ?? visibleEdgesCount > DENSE_EDGE_THRESHOLD;
+  const taxiDirection: 'rightward' | 'downward' =
+    viewMode === 'flow' && layout === 'dagre-tb' ? 'downward' : 'rightward';
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -54,7 +87,6 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
           // already registered
         }
 
-        const visibleNodes = applyFilter(graph.nodes);
         const elements = buildCytoscapeElements(graph, visibleNodes, viewMode);
 
         cy = cytoscape({
@@ -62,15 +94,28 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
           elements,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           layout: resolveLayoutConfig(viewMode, layout) as any,
-          style: getCytoscapeStylesheet(),
+          style: getCytoscapeStylesheet({ cleanEdges, taxiDirection }),
           pixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
           minZoom: 0.1,
-          maxZoom: 5,
+          maxZoom: 4,
           wheelSensitivity: 0.2,
         });
 
         cyRef.current = cy;
         if (tooltipEl) registerTooltipEvents(cy, tooltipEl, containerRef.current);
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        cy.on('mouseover', 'node[!isParent]', (evt: any) => {
+          if (!selectedNodeRef.current) {
+            highlightCyNeighbors(cy, evt.target.data('fullPath'));
+          }
+        });
+
+        cy.on('mouseout', 'node[!isParent]', () => {
+          if (!selectedNodeRef.current) {
+            highlightCyNeighbors(cy, null);
+          }
+        });
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         cy.on('tap', 'node[!isParent]', (evt: any) => {
@@ -82,6 +127,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         cy.on('tap', (evt: any) => {
           if (evt.target === cy) {
+            setFocusNeighborsOnly(false);
             onNodeSelect(null);
             highlightCyNeighbors(cy, null);
           }
@@ -92,7 +138,11 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
           const activeId = selectedNodeRef.current;
           if (activeId) {
             highlightCyNeighbors(cy, activeId);
-            centerCyOnNode(cy, activeId);
+            if (effectiveFocusOnly) {
+              cy.fit(undefined, 70);
+            } else {
+              centerCyOnNode(cy, activeId);
+            }
           } else {
             cy.fit(undefined, 60);
           }
@@ -111,16 +161,18 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
       cy?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, layout, viewMode, filterTier, filterRole]);
+  }, [graph, visibleNodes, layout, viewMode, cleanEdges, taxiDirection, filterTier, filterRole]);
 
   useEffect(() => {
     highlightCyNeighbors(cyRef.current, selectedNodeId);
-    centerCyOnNode(cyRef.current, selectedNodeId);
-  }, [selectedNodeId]);
+    if (!effectiveFocusOnly) {
+      centerCyOnNode(cyRef.current, selectedNodeId);
+    }
+  }, [selectedNodeId, effectiveFocusOnly]);
 
-  const handleFit = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.fit(undefined, 50)), []);
-  const handleZoomIn = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 1.3)), []);
-  const handleZoomOut = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 0.77)), []);
+  const handleFit = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.fit(undefined, 55)), []);
+  const handleZoomIn = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 1.28)), []);
+  const handleZoomOut = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 0.78)), []);
 
   return (
     <div className="relative w-full h-full bg-[#030712] overflow-hidden">
@@ -141,6 +193,13 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
         onLayoutChange={setLayout}
         filterTier={filterTier}
         onFilterTierChange={setFilterTier}
+        cleanEdges={cleanEdges}
+        onToggleCleanEdges={() => setCleanEdgesOverride(!cleanEdges)}
+        hasSelection={Boolean(selectedNodeId)}
+        focusNeighborsOnly={effectiveFocusOnly}
+        onToggleFocusNeighbors={() => setFocusNeighborsOnly((prev) => !prev)}
+        visibleNodesCount={visibleNodes.length}
+        visibleEdgesCount={visibleEdgesCount}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onFit={handleFit}

@@ -1,118 +1,176 @@
+import type { StylesheetStyle } from 'cytoscape';
 import { healthColor } from './graph-layout';
 
-export function getCytoscapeStylesheet(): any[] {
+export interface GraphStyleOptions {
+  /** Subtle background lines in dense graphs so only hovered/selected paths pop */
+  cleanEdges: boolean;
+  /** Direction of orthogonal taxi routing */
+  taxiDirection: 'rightward' | 'downward';
+}
+
+interface CyElementLike {
+  data: (key: string) => unknown;
+}
+
+export function getCytoscapeStylesheet(
+  options: GraphStyleOptions = { cleanEdges: false, taxiDirection: 'rightward' },
+): StylesheetStyle[] {
+  const baseEdgeOpacity = options.cleanEdges ? 0.14 : 0.36;
+  const baseEdgeWidth = options.cleanEdges ? 1.2 : 1.5;
+
   return [
     {
       selector: 'node',
       style: {
-        'label': 'data(label)',
-        'shape': 'round-rectangle',
-        'background-color': '#090d16',
-        'border-color': (ele: any) => healthColor(ele.data('health')),
-        'border-width': 3,
-        'border-opacity': 0.9,
-        'color': '#e2e8f0',
+        label: 'data(label)',
+        shape: 'round-rectangle',
+        'background-color': '#0b1222',
+        'border-color': ((ele: CyElementLike) => healthColor(Number(ele.data('health')) || 0)) as unknown as string,
+        'border-width': 2,
+        'border-opacity': 0.92,
+        color: '#f1f5f9',
         'font-size': '11px',
         'font-family': '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
-        'font-weight': 700,
-        'font-style': 'normal',
-        'text-valign': 'bottom',
+        'font-weight': 600,
+        'text-valign': 'center',
         'text-halign': 'center',
-        'text-margin-y': 7,
-        'text-max-width': '130px',
+        'text-margin-x': 12,
+        'text-max-width': '132px',
         'text-wrap': 'wrap',
-        'text-background-opacity': 0,
-        'text-outline-width': 2,
-        'text-outline-color': '#0a0f1e',
-        'text-outline-opacity': 1,
+        'line-height': 1.25,
         'min-zoomed-font-size': 7,
-        'width': 48,
-        'height': 48,
-        'transition-property': 'background-color, border-color, width, height, opacity, border-width',
-        'transition-duration': '0.2s',
-      } as any,
+        width: 178,
+        height: 52,
+        'transition-property': 'background-color, border-color, opacity, border-width',
+        'transition-duration': 180,
+      },
     },
     {
-      // Only leaf nodes that actually have icon data get background-image
       selector: 'node[icon]',
       style: {
         'background-image': 'data(icon)',
-        'background-fit': 'contain',
+        'background-fit': 'none',
         'background-clip': 'none',
-        'background-width': '58%',
-        'background-height': '58%',
-      } as any,
+        'background-width': '22px',
+        'background-height': '22px',
+        'background-position-x': '12px',
+        'background-position-y': '50%',
+      },
     },
     {
       selector: 'node:parent',
       style: {
-        'background-color': 'rgba(15, 23, 42, 0.65)',
+        'background-color': 'rgba(15, 23, 42, 0.42)',
         'background-image': 'none',
-        'border-width': 2,
-        'border-color': 'rgba(99, 102, 241, 0.45)',
+        'border-width': 1.5,
+        'border-color': 'rgba(99, 102, 241, 0.38)',
         'border-style': 'dashed',
-        'label': 'data(label)',
-        'color': '#818cf8',
-        'font-size': '13px',
+        label: 'data(label)',
+        color: '#a5b4fc',
+        'font-size': '12px',
         'font-family': '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
-        'font-weight': 800,
-        'font-style': 'normal',
+        'font-weight': 700,
         'text-valign': 'top',
+        'text-halign': 'center',
         'text-margin-y': -10,
+        'text-margin-x': 0,
         'text-outline-width': 2,
-        'text-outline-color': '#0a0f1e',
+        'text-outline-color': '#030712',
         'text-outline-opacity': 1,
         'min-zoomed-font-size': 7,
-        'padding': '24px',
-        'shape': 'round-rectangle',
-      } as any,
+        padding: '22px',
+        shape: 'round-rectangle',
+      },
     },
     {
       selector: 'node.highlighted',
       style: {
-        'border-width': 5,
-        'border-color': '#a855f7',
+        'background-color': '#1e1b4b',
+        'border-width': 3.5,
+        'border-color': '#c084fc',
         'border-opacity': 1,
-        'width': 56,
-        'height': 56,
         'z-index': 999,
-      } as any,
+      },
+    },
+    {
+      selector: 'node.neighbor-upstream',
+      style: {
+        'border-color': '#f59e0b',
+        'border-width': 2.5,
+        'z-index': 500,
+      },
+    },
+    {
+      selector: 'node.neighbor-downstream',
+      style: {
+        'border-color': '#06b6d4',
+        'border-width': 2.5,
+        'z-index': 500,
+      },
     },
     {
       selector: 'node.faded',
       style: {
-        'opacity': 0.2,
-      } as any,
+        opacity: 0.16,
+      },
     },
     {
       selector: 'edge',
       style: {
-        'width': (ele: any) => (ele.data('isCircular') ? 3 : 1.8),
-        'line-color': (ele: any) => (ele.data('isCircular') ? '#ef4444' : 'rgba(99, 102, 241, 0.45)'),
-        'target-arrow-color': (ele: any) => (ele.data('isCircular') ? '#ef4444' : 'rgba(99, 102, 241, 0.65)'),
+        width: ((ele: CyElementLike) => (ele.data('isCircular') ? 2.4 : baseEdgeWidth)) as unknown as number,
+        'line-color': ((ele: CyElementLike) =>
+          ele.data('isCircular') ? '#ef4444' : '#6366f1') as unknown as string,
+        'target-arrow-color': ((ele: CyElementLike) =>
+          ele.data('isCircular') ? '#ef4444' : '#818cf8') as unknown as string,
+        opacity: ((ele: CyElementLike) =>
+          ele.data('isCircular') ? 0.8 : baseEdgeOpacity) as unknown as number,
         'target-arrow-shape': 'triangle',
-        'curve-style': 'bezier',
+        'curve-style': 'taxi',
+        'taxi-direction': options.taxiDirection,
+        'taxi-turn': '24px',
+        'taxi-turn-min-distance': '14px',
         'arrow-scale': 0.85,
-        'line-dash-pattern': (ele: any) => (ele.data('isCircular') ? [6, 3] : []),
+        'line-dash-pattern': ((ele: CyElementLike) =>
+          ele.data('isCircular') ? [6, 3] : []) as unknown as number[],
         'transition-property': 'line-color, width, opacity',
-        'transition-duration': '0.2s',
-      } as any,
+        'transition-duration': 180,
+      },
+    },
+    {
+      selector: 'edge.incoming-edge',
+      style: {
+        width: 2.6,
+        'line-color': '#f59e0b',
+        'target-arrow-color': '#f59e0b',
+        opacity: 0.95,
+        'z-index': 997,
+      },
+    },
+    {
+      selector: 'edge.outgoing-edge',
+      style: {
+        width: 2.6,
+        'line-color': '#06b6d4',
+        'target-arrow-color': '#06b6d4',
+        opacity: 0.95,
+        'z-index': 998,
+      },
     },
     {
       selector: 'edge.neighbor-edge',
       style: {
-        'width': 3,
+        width: 2.6,
         'line-color': '#c084fc',
         'target-arrow-color': '#c084fc',
+        opacity: 0.95,
         'z-index': 998,
-        'opacity': 1,
-      } as any,
+      },
     },
     {
       selector: 'edge.faded',
       style: {
-        'opacity': 0.1,
-      } as any,
+        opacity: 0.05,
+      },
     },
   ];
 }

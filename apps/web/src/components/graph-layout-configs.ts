@@ -1,41 +1,43 @@
-export type GraphLayoutName = 'dagre' | 'cose' | 'breadthfirst';
-export type GraphViewMode = 'grouped' | 'detailed';
+export type GraphLayoutName = 'dagre-lr' | 'dagre-tb' | 'breadthfirst';
+export type GraphViewMode = 'flow' | 'grouped';
 
 const LAYOUT_BUILDERS: Record<GraphLayoutName, () => Record<string, unknown>> = {
-  dagre: () => ({
+  'dagre-lr': () => ({
+    name: 'dagre',
+    rankDir: 'LR',
+    ranker: 'network-simplex',
+    align: 'UL',
+    nodeSep: 42,
+    edgeSep: 24,
+    rankSep: 155,
+    padding: 60,
+    spacingFactor: 1.05,
+    animate: true,
+    animationDuration: 360,
+    animationEasing: 'ease-out-cubic',
+  }),
+  'dagre-tb': () => ({
     name: 'dagre',
     rankDir: 'TB',
-    nodeSep: 140,
-    rankSep: 180,
-    padding: 80,
-    spacingFactor: 1.3,
+    ranker: 'network-simplex',
+    nodeSep: 52,
+    edgeSep: 24,
+    rankSep: 120,
+    padding: 60,
+    spacingFactor: 1.05,
     animate: true,
-    animationDuration: 500,
-    animationEasing: 'ease-in-out-cubic',
+    animationDuration: 360,
+    animationEasing: 'ease-out-cubic',
   }),
   breadthfirst: () => ({
     name: 'breadthfirst',
     directed: true,
-    padding: 80,
-    spacingFactor: 2.2,
+    padding: 60,
+    spacingFactor: 1.45,
     avoidOverlap: true,
     animate: true,
-    animationDuration: 500,
-    animationEasing: 'ease-in-out-cubic',
-  }),
-  cose: () => ({
-    name: 'cose',
-    padding: 80,
-    nodeOverlap: 20,
-    nodeRepulsion: () => 800000,
-    idealEdgeLength: () => 160,
-    edgeElasticity: () => 100,
-    nestingFactor: 5,
-    gravity: 0.25,
-    componentSpacing: 160,
-    animate: true,
-    animationDuration: 500,
-    animationEasing: 'ease-in-out-cubic',
+    animationDuration: 360,
+    animationEasing: 'ease-out-cubic',
   }),
 };
 
@@ -44,8 +46,7 @@ export function resolveLayoutConfig(
   layout: GraphLayoutName,
 ): Record<string, unknown> {
   if (viewMode === 'grouped') {
-    return { name: 'preset', padding: 80, animate: true, animationDuration: 500 };
+    return { name: 'preset', padding: 60, animate: true, animationDuration: 360 };
   }
   return LAYOUT_BUILDERS[layout]();
 }
-

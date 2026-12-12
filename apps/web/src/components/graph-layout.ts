@@ -1,4 +1,4 @@
-import type { GraphNode } from '@analysoft/types';
+import type { GraphEdge, GraphNode } from '@analysoft/types';
 import { getRoleMeta } from '@/lib/icons';
 
 export interface NodePosition {
@@ -24,86 +24,124 @@ export function healthLabel(score: number): string {
   return 'Crítico';
 }
 
-export function computeGroupedPresetPositions(visibleNodes: GraphNode[]): Map<string, NodePosition> {
+const SWIMLANE_ORDER: readonly string[] = [
+  'Interfaz de Usuario',
+  'TUI / UI',
+  'CLI / Entrypoint',
+  'Controlador / API',
+  'Seguridad / Middleware',
+  'Hooks / Plugins',
+  'Servicio Lógico',
+  'Core / Lib',
+  'Módulo / Estructura',
+  'Base de Datos',
+  'Infraestructura',
+  'Utilidades',
+  'General',
+];
+
+function buildNeighborMap(edges: readonly GraphEdge[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const add = (a: string, b: string) => {
+    const list = map.get(a);
+    if (list) list.push(b);
+    else map.set(a, [b]);
+  };
+  for (const e of edges) {
+    if (e.source === e.target) continue;
+    add(e.source, e.target);
+    add(e.target, e.source);
+  }
+  return map;
+}
+
+/**
+ * Arranges nodes into clean left-to-right architectural swimlanes (columns by category)
+ * with generous card spacing and barycenter ordering so connected nodes sit across from each other.
+ */
+export function computeGroupedPresetPositions(
+  visibleNodes: GraphNode[],
+  edges: readonly GraphEdge[] = [],
+): Map<string, NodePosition> {
   const positions = new Map<string, NodePosition>();
+  if (visibleNodes.length === 0) return positions;
 
   const groups = new Map<string, GraphNode[]>();
   for (const n of visibleNodes) {
     const cat = getRoleMeta(n.frameworkRole).category;
-    if (!groups.has(cat)) groups.set(cat, []);
-    groups.get(cat)!.push(n);
+    const list = groups.get(cat);
+    if (list) list.push(n);
+    else groups.set(cat, [n]);
   }
 
-  const tierOrder: string[][] = [
-    ['Controlador / API', 'Interfaz de Usuario'],
-    ['Servicio Lógico', 'Seguridad / Middleware'],
-    ['Base de Datos', 'Módulo / Estructura', 'General', 'Utilidades'],
+  const orderedCats = [
+    ...SWIMLANE_ORDER.filter((cat) => (groups.get(cat)?.length ?? 0) > 0),
+    ...Array.from(groups.keys()).filter(
+      (cat) => !SWIMLANE_ORDER.includes(cat) && (groups.get(cat)?.length ?? 0) > 0,
+    ),
   ];
 
-  const NODE_SPACING_X = 140;
-  const NODE_SPACING_Y = 110;
-  const GROUP_PADDING_X = 60;
-  const GROUP_PADDING_Y = 80;
-  const GROUP_GAP_X = 80;
-  const TIER_GAP_Y = 140;
-
-  let currentY = 100;
-
-  for (const tierCategories of tierOrder) {
-    const activeCats = tierCategories.filter((cat) => groups.has(cat) && groups.get(cat)!.length > 0);
-    if (activeCats.length === 0) continue;
-
-    let tierMaxHeight = 0;
-    let currentX = 100;
-
-    for (const cat of activeCats) {
-      const catNodes = groups.get(cat)!;
-      const cols = Math.min(4, Math.ceil(Math.sqrt(catNodes.length * 1.5)));
-      const rows = Math.ceil(catNodes.length / cols);
-
-      const groupWidth = cols * NODE_SPACING_X + GROUP_PADDING_X;
-      const groupHeight = rows * NODE_SPACING_Y + GROUP_PADDING_Y;
-
-      catNodes.forEach((node, idx) => {
-        const c = idx % cols;
-        const r = Math.floor(idx / cols);
-        const nodeX = currentX + GROUP_PADDING_X / 2 + c * NODE_SPACING_X + NODE_SPACING_X / 2;
-        const nodeY = currentY + GROUP_PADDING_Y / 2 + r * NODE_SPACING_Y + NODE_SPACING_Y / 2;
-        positions.set(node.id, { x: nodeX, y: nodeY });
-      });
-
-      if (groupHeight > tierMaxHeight) {
-        tierMaxHeight = groupHeight;
-      }
-
-      currentX += groupWidth + GROUP_GAP_X;
-    }
-
-    currentY += tierMaxHeight + TIER_GAP_Y;
-  }
-
-  const remainingCats = Array.from(groups.keys()).filter(
-    (cat) => !tierOrder.flat().includes(cat) && groups.get(cat)!.length > 0
+  // Initial sort inside each lane by connectivity descending, then path
+  const lanes: GraphNode[][] = orderedCats.map((cat) =>
+    [...groups.get(cat)!].sort(
+      (a, b) =>
+        (b.metrics.fanIn + b.metrics.fanOut) - (a.metrics.fanIn + a.metrics.fanOut) ||
+        a.id.localeCompare(b.id),
+    ),
   );
 
-  if (remainingCats.length > 0) {
-    let currentX = 100;
-    for (const cat of remainingCats) {
-      const catNodes = groups.get(cat)!;
-      const cols = Math.min(4, Math.ceil(Math.sqrt(catNodes.length * 1.5)));
+  // Two barycenter sweeps between adjacent swimlanes to align connected cards horizontally
+  if (edges.length > 0 && lanes.length > 1) {
+    const neighbors = buildNeighborMap(edges);
+    const alignLane = (targetIdx: number, refIdx: number) => {
+      const refPos = new Map<string, number>();
+      const refLane = lanes[refIdx];
+      const refMax = Math.max(1, refLane.length - 1);
+      refLane.forEach((n, idx) => refPos.set(n.id, idx / refMax));
 
-      const groupWidth = cols * NODE_SPACING_X + GROUP_PADDING_X;
-
-      catNodes.forEach((node, idx) => {
-        const c = idx % cols;
-        const r = Math.floor(idx / cols);
-        const nodeX = currentX + GROUP_PADDING_X / 2 + c * NODE_SPACING_X + NODE_SPACING_X / 2;
-        const nodeY = currentY + GROUP_PADDING_Y / 2 + r * NODE_SPACING_Y + NODE_SPACING_Y / 2;
-        positions.set(node.id, { x: nodeX, y: nodeY });
+      const targetLane = lanes[targetIdx];
+      const targetMax = Math.max(1, targetLane.length - 1);
+      const scored = targetLane.map((n, idx) => {
+        let sum = 0;
+        let count = 0;
+        for (const nb of neighbors.get(n.id) ?? []) {
+          const p = refPos.get(nb);
+          if (p !== undefined) {
+            sum += p;
+            count++;
+          }
+        }
+        return { node: n, score: count > 0 ? sum / count : idx / targetMax, idx };
       });
+      scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+      lanes[targetIdx] = scored.map((s) => s.node);
+    };
 
-      currentX += groupWidth + GROUP_GAP_X;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 1; i < lanes.length; i++) alignLane(i, i - 1);
+      for (let i = lanes.length - 2; i >= 0; i--) alignLane(i, i + 1);
     }
+  }
+
+  const CARD_STEP_X = 225;
+  const CARD_STEP_Y = 88;
+  const LANE_GAP_X = 120;
+  const MAX_ROWS_PER_SUBCOL = 10;
+
+  let cursorX = 0;
+  for (const laneNodes of lanes) {
+    const subCols = Math.max(1, Math.ceil(laneNodes.length / MAX_ROWS_PER_SUBCOL));
+    for (let sub = 0; sub < subCols; sub++) {
+      const slice = laneNodes.slice(sub * MAX_ROWS_PER_SUBCOL, (sub + 1) * MAX_ROWS_PER_SUBCOL);
+      const colHeight = (slice.length - 1) * CARD_STEP_Y;
+      slice.forEach((node, rowIdx) => {
+        positions.set(node.id, {
+          x: cursorX + sub * CARD_STEP_X,
+          y: -colHeight / 2 + rowIdx * CARD_STEP_Y,
+        });
+      });
+    }
+    cursorX += (subCols - 1) * CARD_STEP_X + CARD_STEP_X + LANE_GAP_X;
   }
 
   return positions;
