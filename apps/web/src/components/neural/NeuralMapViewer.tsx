@@ -2,8 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  buildNeuralGraphModel,
+  buildNeuronNodes,
+  buildWeightedSynapses,
+  computeNeuralLayout,
   propagateImpact,
+  type NeuralGraphModel,
   type NeuralLayoutMode,
   type SynapseDirection,
 } from '@analysoft/core';
@@ -50,14 +53,27 @@ export function NeuralMapViewer({
     return { ...graph, nodes: visibleNodes, edges: visibleEdges };
   }, [graph, applyFilter]);
 
-  const model = useMemo(
-    () =>
-      buildNeuralGraphModel(filteredGraph, {
-        layoutMode,
-        focusNodeId: layoutMode === 'journey' ? selectedNodeId : null,
-      }),
-    [filteredGraph, layoutMode, selectedNodeId],
-  );
+  // Step 1: Compute synapses & PageRank centrality ONCE per filtered graph (never on neuron clicks)
+  const topology = useMemo(() => {
+    const synapses = buildWeightedSynapses(filteredGraph.nodes, filteredGraph.edges);
+    const neurons = buildNeuronNodes(filteredGraph.nodes, synapses);
+    const neuronMap = new Map(neurons.map((n) => [n.node.id, n]));
+    return { neurons, neuronMap, synapses };
+  }, [filteredGraph]);
+
+  // On large graphs (> 150 nodes), keep a stable journey layout so clicking a neuron never freezes the UI
+  const layoutFocusNodeId =
+    layoutMode === 'journey' && topology.neurons.length <= 150 ? selectedNodeId : null;
+
+  const model = useMemo<NeuralGraphModel>(() => {
+    const { positions, bounds } = computeNeuralLayout(
+      topology.neurons,
+      topology.synapses,
+      layoutMode,
+      { focusNodeId: layoutFocusNodeId },
+    );
+    return { ...topology, positions, bounds };
+  }, [topology, layoutMode, layoutFocusNodeId]);
 
   const propagation = useMemo(() => {
     if (!selectedNodeId) return null;

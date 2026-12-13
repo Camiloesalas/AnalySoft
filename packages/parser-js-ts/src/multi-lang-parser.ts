@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import type { GraphNode, SupportedLanguage } from '@analysoft/types';
 import { parseSourceFile, type ParsedFile, type RawImport } from './parser';
@@ -20,6 +21,24 @@ import { resolveSwiftImport } from '@analysoft/parser-swift';
 import { resolveRustImport } from '@analysoft/parser-rust';
 
 const goModuleCache = new Map<string, string | null>();
+const MAX_PARSE_CACHE_ENTRIES = 6000;
+const parsedFileCache = new Map<string, ParsedFile>();
+
+function cloneParsedFile(pf: ParsedFile): ParsedFile {
+  return {
+    ...pf,
+    exports: [...pf.exports],
+    rawImports: pf.rawImports.map((imp) => ({
+      ...imp,
+      importedSymbols: [...imp.importedSymbols],
+      ...(imp.localBindings ? { localBindings: [...imp.localBindings] } : {}),
+    })),
+  };
+}
+
+export function clearParseCache(): void {
+  parsedFileCache.clear();
+}
 
 type ExtParserFn = (filePath: string, projectRoot: string, ext: string) => ParsedFile | null;
 
@@ -45,7 +64,27 @@ const PARSER_BY_EXT: Record<string, ExtParserFn> = {
 export function parseFileByExtension(filePath: string, projectRoot: string): ParsedFile | null {
   const ext = path.extname(filePath).toLowerCase();
   const runner = PARSER_BY_EXT[ext];
-  return runner ? runner(filePath, projectRoot, ext) : null;
+  if (!runner) return null;
+
+  let cacheKey: string | null = null;
+  try {
+    const stat = fs.statSync(filePath);
+    cacheKey = `${normalizeAbsPathKey(filePath)}|${normalizeAbsPathKey(projectRoot)}|${stat.mtimeMs}|${stat.size}`;
+    const cached = parsedFileCache.get(cacheKey);
+    if (cached) return cloneParsedFile(cached);
+  } catch {
+    return null;
+  }
+
+  const parsed = runner(filePath, projectRoot, ext);
+  if (parsed && cacheKey) {
+    if (parsedFileCache.size >= MAX_PARSE_CACHE_ENTRIES) {
+      const oldestKey = parsedFileCache.keys().next().value;
+      if (oldestKey !== undefined) parsedFileCache.delete(oldestKey);
+    }
+    parsedFileCache.set(cacheKey, cloneParsedFile(parsed));
+  }
+  return parsed;
 }
 
 function getGoModule(projectRoot: string): string | null {

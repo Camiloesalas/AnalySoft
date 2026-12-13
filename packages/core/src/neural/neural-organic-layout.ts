@@ -19,12 +19,14 @@ function applyRepulsion(
 ): void {
   const n = px.length;
   const repulsionK = 4800;
+  const maxDistSq = 640_000;
 
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const dx = px[i] - px[j];
       const dy = py[i] - py[j];
       const distSq = dx * dx + dy * dy + 1;
+      if (distSq > maxDistSq) continue;
       const dist = Math.sqrt(distSq);
       const minSep = radii[i] + radii[j] + 24;
       const force = repulsionK / distSq + (dist < minSep ? (minSep - dist) * 0.45 : 0);
@@ -94,7 +96,8 @@ export function computeOrganicPositionsFromSeed(
     }
   }
 
-  const iterations = Math.max(20, Math.min(90, Math.round(5000 / Math.max(1, n))));
+  const iterations =
+    n > 350 ? 12 : Math.max(18, Math.min(90, Math.round(5000 / Math.max(1, n))));
   for (let iter = 0; iter < iterations; iter++) {
     const fx = new Float64Array(n);
     const fy = new Float64Array(n);

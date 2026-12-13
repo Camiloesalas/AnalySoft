@@ -16,6 +16,7 @@ import {
 import { loadGitignoreMatcher } from './gitignore';
 import { scanProjectFiles } from './project-files-scanner';
 import { ParsedFile } from './parser';
+import { extractFastTestImports } from './fast-test-imports';
 import { normalizeAbsPathKey, parseFileByExtension, resolveTargetNode } from './multi-lang-parser';
 import type { GraphNode, GraphEdge, ParseError, ProjectFileEntry } from '@analysoft/types';
 
@@ -145,11 +146,11 @@ export async function parseProject(options: ParserOptions): Promise<ParseProject
     }
   }
 
-  // Track testDependents from excluded test files without adding tests as production graph nodes
+  // Track testDependents from excluded test files without running full AST/CC on tests
   if (options.extendDefaults !== false) {
     const testFiles = await walkTestFiles({ ...options, respectGitignore, gitignoreMatcher });
     for (const testFilePath of testFiles) {
-      const testParsed = parseFileByExtension(testFilePath, options.projectRoot);
+      const testParsed = extractFastTestImports(testFilePath, options.projectRoot);
       if (!testParsed) continue;
       const seenTargets = new Set<string>();
       for (const rawImport of testParsed.rawImports) {

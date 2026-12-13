@@ -1,42 +1,45 @@
 export type GraphLayoutName = 'dagre-lr' | 'dagre-tb' | 'breadthfirst';
 export type GraphViewMode = 'flow' | 'grouped';
 
-const LAYOUT_BUILDERS: Record<GraphLayoutName, () => Record<string, unknown>> = {
-  'dagre-lr': () => ({
+const LAYOUT_BUILDERS: Record<
+  GraphLayoutName,
+  (isLargeGraph: boolean) => Record<string, unknown>
+> = {
+  'dagre-lr': (isLarge) => ({
     name: 'dagre',
     rankDir: 'LR',
-    ranker: 'network-simplex',
+    ranker: isLarge ? 'longest-path' : 'network-simplex',
     align: 'UL',
-    nodeSep: 42,
-    edgeSep: 24,
-    rankSep: 155,
+    nodeSep: isLarge ? 32 : 42,
+    edgeSep: isLarge ? 16 : 24,
+    rankSep: isLarge ? 130 : 155,
     padding: 60,
     spacingFactor: 1.05,
-    animate: true,
-    animationDuration: 360,
+    animate: !isLarge,
+    animationDuration: isLarge ? 0 : 360,
     animationEasing: 'ease-out-cubic',
   }),
-  'dagre-tb': () => ({
+  'dagre-tb': (isLarge) => ({
     name: 'dagre',
     rankDir: 'TB',
-    ranker: 'network-simplex',
-    nodeSep: 52,
-    edgeSep: 24,
-    rankSep: 120,
+    ranker: isLarge ? 'longest-path' : 'network-simplex',
+    nodeSep: isLarge ? 38 : 52,
+    edgeSep: isLarge ? 16 : 24,
+    rankSep: isLarge ? 105 : 120,
     padding: 60,
     spacingFactor: 1.05,
-    animate: true,
-    animationDuration: 360,
+    animate: !isLarge,
+    animationDuration: isLarge ? 0 : 360,
     animationEasing: 'ease-out-cubic',
   }),
-  breadthfirst: () => ({
+  breadthfirst: (isLarge) => ({
     name: 'breadthfirst',
     directed: true,
     padding: 60,
-    spacingFactor: 1.45,
+    spacingFactor: isLarge ? 1.25 : 1.45,
     avoidOverlap: true,
-    animate: true,
-    animationDuration: 360,
+    animate: !isLarge,
+    animationDuration: isLarge ? 0 : 360,
     animationEasing: 'ease-out-cubic',
   }),
 };
@@ -44,9 +47,15 @@ const LAYOUT_BUILDERS: Record<GraphLayoutName, () => Record<string, unknown>> = 
 export function resolveLayoutConfig(
   viewMode: GraphViewMode,
   layout: GraphLayoutName,
+  isLargeGraph = false,
 ): Record<string, unknown> {
   if (viewMode === 'grouped') {
-    return { name: 'preset', padding: 60, animate: true, animationDuration: 360 };
+    return {
+      name: 'preset',
+      padding: 60,
+      animate: !isLargeGraph,
+      animationDuration: isLargeGraph ? 0 : 360,
+    };
   }
-  return LAYOUT_BUILDERS[layout]();
+  return LAYOUT_BUILDERS[layout](isLargeGraph);
 }

@@ -24,10 +24,25 @@ const ROOT_TOP_OFFSET = 76;
 
 export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: ArchitectureMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const livePosRef = useRef({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  const dragRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    livePosRef.current = position;
+    scaleRef.current = scale;
+  }, [position, scale]);
+
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current !== null) cancelAnimationFrame(dragRafRef.current);
+    };
+  }, []);
   const [collapseState, setCollapseState] = useState<{
     nodesRef: GraphNode[];
     dirs: Set<string>;
@@ -182,17 +197,34 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
 
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
-    dragStart.current = { x: e.clientX - position.x, y: e.clientY - position.y };
+    dragStart.current = { x: e.clientX - livePosRef.current.x, y: e.clientY - livePosRef.current.y };
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging || !dragStart.current) return;
-    setPosition({ x: e.clientX - dragStart.current.x, y: e.clientY - dragStart.current.y });
+    livePosRef.current = {
+      x: e.clientX - dragStart.current.x,
+      y: e.clientY - dragStart.current.y,
+    };
+    if (dragRafRef.current === null) {
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = null;
+        if (viewportRef.current) {
+          viewportRef.current.style.transform = `translate(${livePosRef.current.x}px, ${livePosRef.current.y}px) scale(${scaleRef.current})`;
+        }
+      });
+    }
   };
 
   const handleMouseUp = () => {
+    if (!isDragging) return;
+    if (dragRafRef.current !== null) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = null;
+    }
     setIsDragging(false);
     dragStart.current = null;
+    setPosition({ ...livePosRef.current });
   };
 
   return (
@@ -221,12 +253,14 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
       <MapLegend />
 
       <div
+        ref={viewportRef}
         style={{
           position: 'absolute',
           left: 0,
           top: 0,
           transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
           transformOrigin: '0 0',
+          willChange: isDragging ? 'transform' : undefined,
         }}
       >
         <svg

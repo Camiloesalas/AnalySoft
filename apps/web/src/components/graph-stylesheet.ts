@@ -6,6 +6,8 @@ export interface GraphStyleOptions {
   cleanEdges: boolean;
   /** Direction of orthogonal taxi routing */
   taxiDirection: 'rightward' | 'downward';
+  /** Disables expensive taxi routing and CSS transitions on large graphs (>120 nodes / >350 edges) */
+  isLargeGraph?: boolean;
 }
 
 interface CyElementLike {
@@ -13,10 +15,12 @@ interface CyElementLike {
 }
 
 export function getCytoscapeStylesheet(
-  options: GraphStyleOptions = { cleanEdges: false, taxiDirection: 'rightward' },
+  options: GraphStyleOptions = { cleanEdges: false, taxiDirection: 'rightward', isLargeGraph: false },
 ): StylesheetStyle[] {
-  const baseEdgeOpacity = options.cleanEdges ? 0.14 : 0.36;
-  const baseEdgeWidth = options.cleanEdges ? 1.2 : 1.5;
+  const isLarge = Boolean(options.isLargeGraph);
+  const baseEdgeOpacity = options.cleanEdges ? (isLarge ? 0.08 : 0.14) : (isLarge ? 0.24 : 0.36);
+  const baseEdgeWidth = options.cleanEdges ? 1.1 : 1.5;
+  const transitionMs = isLarge ? 0 : 180;
 
   return [
     {
@@ -41,8 +45,12 @@ export function getCytoscapeStylesheet(
         'min-zoomed-font-size': 7,
         width: 178,
         height: 52,
-        'transition-property': 'background-color, border-color, opacity, border-width',
-        'transition-duration': 180,
+        ...(transitionMs > 0
+          ? {
+              'transition-property': 'background-color, border-color, opacity, border-width',
+              'transition-duration': transitionMs,
+            }
+          : {}),
       },
     },
     {
@@ -125,15 +133,23 @@ export function getCytoscapeStylesheet(
         opacity: ((ele: CyElementLike) =>
           ele.data('isCircular') ? 0.8 : baseEdgeOpacity) as unknown as number,
         'target-arrow-shape': 'triangle',
-        'curve-style': 'taxi',
-        'taxi-direction': options.taxiDirection,
-        'taxi-turn': '24px',
-        'taxi-turn-min-distance': '14px',
+        'curve-style': isLarge ? 'straight' : 'taxi',
+        ...(isLarge
+          ? {}
+          : {
+              'taxi-direction': options.taxiDirection,
+              'taxi-turn': '24px',
+              'taxi-turn-min-distance': '14px',
+            }),
         'arrow-scale': 0.85,
         'line-dash-pattern': ((ele: CyElementLike) =>
           ele.data('isCircular') ? [6, 3] : []) as unknown as number[],
-        'transition-property': 'line-color, width, opacity',
-        'transition-duration': 180,
+        ...(transitionMs > 0
+          ? {
+              'transition-property': 'line-color, width, opacity',
+              'transition-duration': transitionMs,
+            }
+          : {}),
       },
     },
     {

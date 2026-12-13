@@ -9,7 +9,9 @@ import {
   centerCyOnNode,
   focusCyOnRoot,
   highlightCyNeighbors,
+  keepCyInViewportOnZoomOut,
   runIfCyAlive,
+  zoomCyKeepingFocus,
 } from './graph-viewer-helpers';
 import {
   resolveLayoutConfig,
@@ -26,6 +28,8 @@ interface GraphViewerProps {
 }
 
 const DENSE_EDGE_THRESHOLD = 35;
+const LARGE_GRAPH_NODE_THRESHOLD = 120;
+const LARGE_GRAPH_EDGE_THRESHOLD = 350;
 
 export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,7 +39,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
   const selectedNodeRef = useRef<string | null>(selectedNodeId);
 
   const [layout, setLayout] = useState<GraphLayoutName>('dagre-lr');
-  const [viewMode, setViewMode] = useState<GraphViewMode>('flow');
+  const [viewModeOverride, setViewModeOverride] = useState<GraphViewMode | null>(null);
   const [cleanEdgesOverride, setCleanEdgesOverride] = useState<boolean | null>(null);
   const [focusNeighborsOnly, setFocusNeighborsOnly] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
@@ -69,9 +73,21 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
     return { visibleNodes: nodes, visibleEdgesCount: edgeCount };
   }, [graph, applyFilter, effectiveFocusOnly, selectedNodeId]);
 
+  const isLargeGraph =
+    visibleNodes.length > LARGE_GRAPH_NODE_THRESHOLD ||
+    visibleEdgesCount > LARGE_GRAPH_EDGE_THRESHOLD;
+  const viewMode: GraphViewMode = viewModeOverride ?? (isLargeGraph ? 'grouped' : 'flow');
   const cleanEdges = cleanEdgesOverride ?? visibleEdgesCount > DENSE_EDGE_THRESHOLD;
   const taxiDirection: 'rightward' | 'downward' =
     viewMode === 'flow' && layout === 'dagre-tb' ? 'downward' : 'rightward';
+
+  const styleOptionsRef = useRef({ cleanEdges, taxiDirection, isLargeGraph });
+  useEffect(() => {
+    styleOptionsRef.current = { cleanEdges, taxiDirection, isLargeGraph };
+    runIfCyAlive(cyRef.current, (c) => {
+      c.style(getCytoscapeStylesheet({ cleanEdges, taxiDirection, isLargeGraph }));
+    });
+  }, [cleanEdges, taxiDirection, isLargeGraph]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -98,29 +114,46 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
           container: containerRef.current,
           elements,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          layout: resolveLayoutConfig(viewMode, layout) as any,
-          style: getCytoscapeStylesheet({ cleanEdges, taxiDirection }),
-          pixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
-          minZoom: 0.1,
+          layout: resolveLayoutConfig(viewMode, layout, isLargeGraph) as any,
+          style: getCytoscapeStylesheet(styleOptionsRef.current),
+          pixelRatio:
+            typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 1.5) : 1,
+          minZoom: 0.06,
           maxZoom: 4,
           wheelSensitivity: 0.2,
+          textureOnViewport: isLargeGraph,
+          hideEdgesOnViewport: isLargeGraph && visibleEdgesCount > 800,
         });
 
         cyRef.current = cy;
         if (tooltipEl) registerTooltipEvents(cy, tooltipEl, containerRef.current);
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        cy.on('mouseover', 'node[!isParent]', (evt: any) => {
-          if (!selectedNodeRef.current) {
-            highlightCyNeighbors(cy, evt.target.data('fullPath'));
+        let lastZoom = cy.zoom();
+        let adjustingPan = false;
+        cy.on('zoom', () => {
+          const currentZoom = cy.zoom();
+          if (!adjustingPan && currentZoom < lastZoom) {
+            adjustingPan = true;
+            keepCyInViewportOnZoomOut(cy);
+            adjustingPan = false;
           }
+          lastZoom = currentZoom;
         });
 
-        cy.on('mouseout', 'node[!isParent]', () => {
-          if (!selectedNodeRef.current) {
-            highlightCyNeighbors(cy, null);
-          }
-        });
+        if (!isLargeGraph) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          cy.on('mouseover', 'node[!isParent]', (evt: any) => {
+            if (!selectedNodeRef.current) {
+              highlightCyNeighbors(cy, evt.target.data('fullPath'));
+            }
+          });
+
+          cy.on('mouseout', 'node[!isParent]', () => {
+            if (!selectedNodeRef.current) {
+              highlightCyNeighbors(cy, null);
+            }
+          });
+        }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         cy.on('tap', 'node[!isParent]', (evt: any) => {
@@ -166,7 +199,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
       cy?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph, visibleNodes, layout, viewMode, cleanEdges, taxiDirection, filterTier, filterRole]);
+  }, [graph, visibleNodes, layout, viewMode, isLargeGraph, filterTier, filterRole]);
 
   useEffect(() => {
     highlightCyNeighbors(cyRef.current, selectedNodeId);
@@ -177,8 +210,14 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
 
   const handleFocusRoot = useCallback(() => runIfCyAlive(cyRef.current, (c) => focusCyOnRoot(c)), []);
   const handleFit = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.fit(undefined, 55)), []);
-  const handleZoomIn = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 1.28)), []);
-  const handleZoomOut = useCallback(() => runIfCyAlive(cyRef.current, (c) => c.zoom(c.zoom() * 0.78)), []);
+  const handleZoomIn = useCallback(
+    () => runIfCyAlive(cyRef.current, (c) => zoomCyKeepingFocus(c, 1.28, selectedNodeRef.current)),
+    [],
+  );
+  const handleZoomOut = useCallback(
+    () => runIfCyAlive(cyRef.current, (c) => zoomCyKeepingFocus(c, 0.78, selectedNodeRef.current)),
+    [],
+  );
 
   return (
     <div className="relative w-full h-full bg-[#030712] overflow-hidden">
@@ -194,7 +233,7 @@ export function GraphViewer({ graph, onNodeSelect, selectedNodeId }: GraphViewer
 
       <GraphControlsOverlay
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={setViewModeOverride}
         layout={layout}
         onLayoutChange={setLayout}
         filterTier={filterTier}

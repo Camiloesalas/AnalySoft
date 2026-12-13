@@ -70,6 +70,46 @@ export function focusCyOnRoot(cy: any): void {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function zoomCyKeepingFocus(cy: any, factor: number, selectedNodeId: string | null): void {
+  if (!cy || cy.destroyed()) return;
+  const nextLevel = Math.max(0.06, Math.min(4, cy.zoom() * factor));
+  const centerPos = { x: cy.width() / 2, y: cy.height() / 2 };
+
+  cy.zoom({ level: nextLevel, renderedPosition: centerPos });
+
+  if (factor < 1) {
+    if (selectedNodeId) {
+      const selected = cy.getElementById(selectedNodeId);
+      if (selected.length > 0) {
+        cy.center(selected);
+        return;
+      }
+    }
+    const eles = cy.elements();
+    if (eles.length > 0) {
+      cy.center(eles);
+    }
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function keepCyInViewportOnZoomOut(cy: any): void {
+  if (!cy || cy.destroyed()) return;
+  const eles = cy.elements();
+  if (eles.length === 0) return;
+
+  const bb = eles.renderedBoundingBox();
+  const w = cy.width();
+  const h = cy.height();
+  const mostlyOffScreen =
+    bb.x2 < w * 0.18 || bb.x1 > w * 0.82 || bb.y2 < h * 0.18 || bb.y1 > h * 0.82;
+
+  if (mostlyOffScreen) {
+    cy.center(eles);
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function runIfCyAlive(cy: any, fn: (instance: any) => void): void {
   if (cy && !cy.destroyed()) fn(cy);
 }

@@ -217,7 +217,7 @@ export function SvgConnectors({ pc }: { pc: PositionedCard }) {
   );
 }
 
-export function RenderTree({
+export const RenderTree = React.memo(function RenderTree({
   positioned,
   selectedNodeId,
   onSelectNode,
@@ -251,4 +251,4 @@ export function RenderTree({
       ))}
     </>
   );
-}
+});
