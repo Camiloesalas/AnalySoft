@@ -25,7 +25,7 @@ const DECLARATIVE_MAX_TOTAL_CC = 12;
 const DTO_MAX_TOTAL_CC = 45;
 
 const DECLARATIVE_PATH_RE =
-  /(?:^|\/)(?:types?|enums?|constants?|interfaces?|contracts?|decorators?)\.[^/]+$|(?:\.(?:dto|enum|enums|types?|interface|interfaces|constants?|table)\.[^/]+$)|(?:^|\/)schemas?\/(?:index|enums?|functions?)\.[^/]+$/i;
+  /(?:^|\/)(?:types?|enums?|constants?|interfaces?|contracts?|decorators?|schemas?)\.[^/]+$|(?:\.(?:dto|enum|enums|types?|interface|interfaces|constants?|table|schema)\.[^/]+$)|(?:^|\/)schemas?\/(?:index|enums?|functions?)\.[^/]+$/i;
 
 /**
  * Purely declarative / shared-contract files (enums, types, constants, DTOs, schema tables/indexes)

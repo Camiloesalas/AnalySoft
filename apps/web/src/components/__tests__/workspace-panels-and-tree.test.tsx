@@ -34,22 +34,20 @@ function makeNode(id: string, healthScore = 90): GraphNode {
 }
 
 describe('Workspace collapsible panels, NeuralJourneyBar minimize, and Root-first Tree Map', () => {
-  it('auto-collapses dense folders on large projects and lays out expanded leaf files in compact multi-row grids', () => {
+  it('starts fully expanded by default on large projects and lays out leaf files in compact multi-row grids', () => {
     const nodes: GraphNode[] = [
       makeNode('src/main.ts'),
       ...Array.from({ length: 32 }, (_, i) => makeNode(`src/services/svc-${i}.service.ts`)),
     ];
 
-    const defaultCollapsed = computeDefaultCollapsedDirs(nodes);
-    expect(defaultCollapsed.has('dir:src/services')).toBe(true);
-    expect(defaultCollapsed.has('dir:root')).toBe(false);
+    const defaultCollapsed = computeDefaultCollapsedDirs();
+    expect(defaultCollapsed.size).toBe(0);
 
-    const collapsedTree = buildTree(nodes, defaultCollapsed);
-    expect(collapsedTree[0].isRoot).toBe(true);
-    expect(collapsedTree[0].label).toBe('Carpeta Raíz');
+    const expandedTree = buildTree(nodes, defaultCollapsed);
+    expect(expandedTree[0].isRoot).toBe(true);
+    expect(expandedTree[0].label).toBe('Carpeta Raíz');
 
-    // When expanded, 32 leaf services wrap into a compact 4-column grid instead of a 4,700px single row
-    const expandedTree = buildTree(nodes, new Set());
+    // 32 leaf services wrap into a compact 4-column grid instead of a 4,700px single row
     const laidOut = layoutTree(expandedTree, 0, 0);
     expect(laidOut[0].width).toBeLessThan(1200);
   });

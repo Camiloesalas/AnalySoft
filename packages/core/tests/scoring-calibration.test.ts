@@ -248,6 +248,28 @@ describe('Per-function CC & productionDependents scoring calibration', () => {
     });
     expect(isGodObjectNode(fallbackDto)).toBe(false);
     expect(calculateHealthScore(fallbackDto, DEFAULT_WEIGHTS)).toBe(100);
+
+    // Pure Pydantic / FastAPI `schemas.py` (maxCC=1, totalCC=1) is a declarative contract, not domain instability
+    const pydanticSchemas = makeNode({
+      id: 'machine-learning/immich_ml/schemas.py',
+      language: 'py',
+      frameworkRole: 'entity',
+      layer: 'domain',
+      loc: 161,
+      metrics: {
+        fanIn: 18,
+        fanOut: 0,
+        productionDependents: 18,
+        cyclomaticComplexity: 1,
+        maxFunctionCC: 1,
+        totalFileCC: 1,
+        ccMeasurementMode: 'ast-function',
+        cycleLength: 1,
+      },
+    });
+    expect(isGodObjectNode(pydanticSchemas)).toBe(false);
+    expect(calculateHealthScore(pydanticSchemas, DEFAULT_WEIGHTS)).toBe(100);
+    expect(computePenaltyBreakdown(pydanticSchemas, DEFAULT_WEIGHTS)).toHaveLength(0);
   });
 });
 

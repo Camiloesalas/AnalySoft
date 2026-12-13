@@ -137,30 +137,11 @@ function dirNodeToCard(
 }
 
 /**
- * Returns default collapsed directory IDs so large repositories open cleanly
- * focused on the root folder and its top-level structure instead of a 40,000px strip.
+ * Starts with all folders expanded so the complete architecture map is immediately visible,
+ * while the camera anchors directly on the root folder.
  */
-export function computeDefaultCollapsedDirs(nodes: GraphNode[]): Set<string> {
-  const collapsed = new Set<string>();
-  if (nodes.length <= 28) return collapsed;
-
-  const root = buildDirTree(nodes);
-  const walk = (dir: DirNode, depth: number) => {
-    const dirId = `dir:${dir.path || 'root'}`;
-    const stats = collectDirStats(dir);
-    // Keep root (depth 0) and a single top-level wrapper folder (like `src`) open;
-    // collapse dense subfolders so the user sees the clean architecture tree from the root first.
-    const isSingleChildWrapper = depth === 1 && root.subdirs.size === 1 && root.files.length <= 4;
-    if (depth >= 2 || (depth === 1 && !isSingleChildWrapper && stats.count > 8)) {
-      collapsed.add(dirId);
-      return;
-    }
-    for (const sub of dir.subdirs.values()) {
-      walk(sub, depth + 1);
-    }
-  };
-  walk(root, 0);
-  return collapsed;
+export function computeDefaultCollapsedDirs(): Set<string> {
+  return new Set<string>();
 }
 
 export function collectAllFolderIds(nodes: GraphNode[]): Set<string> {

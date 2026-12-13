@@ -33,14 +33,14 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
     dirs: Set<string>;
   }>(() => ({
     nodesRef: nodes,
-    dirs: computeDefaultCollapsedDirs(nodes),
+    dirs: computeDefaultCollapsedDirs(),
   }));
 
   const collapsedDirs = useMemo(
     () =>
       collapseState.nodesRef === nodes
         ? collapseState.dirs
-        : computeDefaultCollapsedDirs(nodes),
+        : computeDefaultCollapsedDirs(),
     [collapseState, nodes],
   );
 
@@ -53,6 +53,20 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
   const viewMinX = bounds.minX - SVG_PADDING;
   const viewMinY = bounds.minY - SVG_PADDING;
   const rootCard = positioned[0] ?? null;
+  const rootSvgX = (rootCard ? rootCard.x : bounds.minX) - viewMinX;
+  const rootSvgY = (rootCard ? rootCard.y : bounds.minY) - viewMinY;
+
+  const computeRootCenteredPosition = useCallback(
+    (targetScale: number) => {
+      const el = containerRef.current;
+      const vpW = el?.clientWidth || 1000;
+      return {
+        x: Math.round(vpW / 2 - rootSvgX * targetScale),
+        y: Math.round(ROOT_TOP_OFFSET - rootSvgY * targetScale),
+      };
+    },
+    [rootSvgX, rootSvgY],
+  );
 
   /**
    * Centers the camera directly on the root folder at a crisp readable scale so
@@ -64,34 +78,47 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
       const vpW = el?.clientWidth || 1000;
       const vpH = el?.clientHeight || 640;
 
-      // If the whole tree fits comfortably, fit it; otherwise keep a crisp readable zoom centered on root
+      // If the whole tree fits comfortably, fit it; otherwise keep a crisp readable 90% zoom centered on root
       const fitScale = Math.min((vpW - 80) / svgWidth, (vpH - 130) / svgHeight, 1);
-      const nextScale =
-        preferredScale ?? (fitScale >= 0.72 ? fitScale : Math.max(0.85, Math.min(1, fitScale * 2)));
-
-      const rootSvgX = (rootCard ? rootCard.x : bounds.minX) - viewMinX;
-      const rootSvgY = (rootCard ? rootCard.y : bounds.minY) - viewMinY;
+      const nextScale = preferredScale ?? (fitScale >= 0.72 ? fitScale : 0.9);
 
       setScale(nextScale);
-      setPosition({
-        x: Math.round(vpW / 2 - rootSvgX * nextScale),
-        y: Math.round(ROOT_TOP_OFFSET - rootSvgY * nextScale),
-      });
+      setPosition(computeRootCenteredPosition(nextScale));
     },
-    [bounds.minX, bounds.minY, rootCard, svgHeight, svgWidth, viewMinX, viewMinY],
+    [computeRootCenteredPosition, svgHeight, svgWidth],
   );
 
   const fitAll = useCallback(() => {
     const el = containerRef.current;
     const vpW = el?.clientWidth || 1000;
     const vpH = el?.clientHeight || 640;
-    const fitScale = Math.max(0.15, Math.min(1.15, (vpW - 80) / svgWidth, (vpH - 140) / svgHeight));
+    const fitScale = Math.max(0.08, Math.min(1.15, (vpW - 80) / svgWidth, (vpH - 140) / svgHeight));
     setScale(fitScale);
-    setPosition({
-      x: Math.round((vpW - svgWidth * fitScale) / 2),
-      y: Math.round(Math.max(ROOT_TOP_OFFSET, (vpH - svgHeight * fitScale) / 2)),
+    setPosition(computeRootCenteredPosition(fitScale));
+  }, [computeRootCenteredPosition, svgHeight, svgWidth]);
+
+  const handleZoomOut = useCallback(() => {
+    setScale((prevScale) => {
+      const nextScale = Math.max(0.08, prevScale * 0.84);
+      setPosition(computeRootCenteredPosition(nextScale));
+      return nextScale;
     });
-  }, [svgHeight, svgWidth]);
+  }, [computeRootCenteredPosition]);
+
+  const handleZoomIn = useCallback(() => {
+    const el = containerRef.current;
+    const cx = (el?.clientWidth || 1000) / 2;
+    const cy = (el?.clientHeight || 640) / 2;
+    setScale((prevScale) => {
+      const nextScale = Math.min(3, prevScale * 1.18);
+      const ratio = nextScale / prevScale;
+      setPosition((pos) => ({
+        x: Math.round(cx - (cx - pos.x) * ratio),
+        y: Math.round(cy - (cy - pos.y) * ratio),
+      }));
+      return nextScale;
+    });
+  }, []);
 
   const focusOnRootRef = useRef(focusOnRoot);
   useEffect(() => {
@@ -108,7 +135,7 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
     (folderId: string) => {
       setCollapseState((prev) => {
         const base =
-          prev.nodesRef === nodes ? prev.dirs : computeDefaultCollapsedDirs(nodes);
+          prev.nodesRef === nodes ? prev.dirs : computeDefaultCollapsedDirs();
         const next = new Set(base);
         if (next.has(folderId)) next.delete(folderId);
         else next.add(folderId);
@@ -128,18 +155,27 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
+    const isZoomingOut = e.deltaY > 0;
     const el = containerRef.current;
     const rect = el?.getBoundingClientRect();
     const cursorX = rect ? e.clientX - rect.left : 0;
     const cursorY = rect ? e.clientY - rect.top : 0;
 
     setScale((prevScale) => {
-      const nextScale = Math.min(3, Math.max(0.15, prevScale * (e.deltaY < 0 ? 1.1 : 0.91)));
-      const ratio = nextScale / prevScale;
-      setPosition((pos) => ({
-        x: cursorX - (cursorX - pos.x) * ratio,
-        y: cursorY - (cursorY - pos.y) * ratio,
-      }));
+      const nextScale = isZoomingOut
+        ? Math.max(0.08, prevScale * 0.9)
+        : Math.min(3, prevScale * 1.1);
+
+      if (isZoomingOut) {
+        // Keep root folder centered whenever zooming out so the map never drifts off-screen
+        setPosition(computeRootCenteredPosition(nextScale));
+      } else {
+        const ratio = nextScale / prevScale;
+        setPosition((pos) => ({
+          x: cursorX - (cursorX - pos.x) * ratio,
+          y: cursorY - (cursorY - pos.y) * ratio,
+        }));
+      }
       return nextScale;
     });
   };
@@ -174,8 +210,8 @@ export function ArchitectureMap({ nodes, selectedNodeId, onSelectNode }: Archite
         nodeCount={nodes.length}
         scale={scale}
         hasCollapsedFolders={collapsedDirs.size > 0}
-        onZoomIn={() => setScale((s) => Math.min(3, s * 1.18))}
-        onZoomOut={() => setScale((s) => Math.max(0.15, s * 0.85))}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
         onFocusRoot={() => focusOnRoot(0.95)}
         onFitAll={fitAll}
         onExpandAll={handleExpandAll}
